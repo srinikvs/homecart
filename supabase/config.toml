@@ -1,0 +1,7 @@
+# Minimal Supabase CLI config for applying SQL migrations.
+# Link a project with: supabase link --project-ref <ref>
+
+project_id = "homecart"
+
+[db.migrations]
+enabled = true
