@@ -12,6 +12,7 @@ import {
 
 import { ErrorText } from '@/components/ErrorText';
 import { useAuth } from '@/contexts/AuthContext';
+import { useHousehold } from '@/contexts/HouseholdContext';
 import {
   createHousehold,
   getMyHousehold,
@@ -22,6 +23,7 @@ import type { Household } from '@/lib/types';
 export default function HouseholdScreen() {
   const router = useRouter();
   const { signOut } = useAuth();
+  const { refresh: refreshHousehold } = useHousehold();
   const [loading, setLoading] = useState(true);
   const [household, setHousehold] = useState<Household | null>(null);
   const [householdName, setHouseholdName] = useState('');
@@ -59,6 +61,7 @@ export default function HouseholdScreen() {
     setError(null);
     try {
       await createHousehold(householdName);
+      await refreshHousehold();
       router.replace('/(app)/lists');
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not create household');
@@ -72,6 +75,7 @@ export default function HouseholdScreen() {
     setError(null);
     try {
       await joinHouseholdByInvite(inviteCode);
+      await refreshHousehold();
       router.replace('/(app)/lists');
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not join household');

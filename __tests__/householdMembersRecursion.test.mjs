@@ -19,7 +19,8 @@ function functionBody(name) {
 
 test('recursion fix is a new migration sorted after every earlier one', () => {
   assert.ok(fixName);
-  assert.equal(files.indexOf(fixName), files.length - 1);
+  // Later fixpacks may add newer migrations; the fix must come after the three it repairs.
+  assert.equal(files.indexOf(fixName), 3);
   assert.ok(files.length >= 4);
 });
 

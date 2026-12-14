@@ -5,3 +5,8 @@ project_id = "homecart"
 
 [db.migrations]
 enabled = true
+
+# Called by pg_cron with a shared secret (CRON_SECRET), not a user JWT. The function
+# itself rejects any request whose bearer token does not match the secret.
+[functions.process-reminders]
+verify_jwt = false

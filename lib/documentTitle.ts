@@ -1,5 +1,8 @@
 export const APP_NAME = 'HomeCart';
 
+/** Shown instead of a generic label while a dynamic title (e.g. a list name) loads. */
+export const LOADING_LABEL = 'Loading…';
+
 const TITLES: Readonly<Record<string, string>> = {
   '(auth)/sign-in': 'Sign in',
   '(auth)/sign-up': 'Create account',
@@ -7,12 +10,26 @@ const TITLES: Readonly<Record<string, string>> = {
   login: 'Sign in',
   '(app)/household': 'Household',
   '(app)/lists': 'Shopping',
-  '(app)/lists/[id]': 'Shopping list',
+  '(app)/reminders': 'Reminders',
+  '(app)/reminders/edit': 'Reminder',
+  '(app)/history': 'History',
+  '(app)/settings': 'Settings',
   '+not-found': 'Page not found',
 };
 
-/** Browser tab title for the given expo-router segments, e.g. "Shopping — HomeCart". */
-export function getDocumentTitle(segments: readonly string[]): string {
-  const label = TITLES[segments.join('/')];
+/** Routes whose title is data-driven (the list name). */
+const DYNAMIC_ROUTES: readonly string[] = ['(app)/lists/[id]'];
+
+/**
+ * Browser tab title for the given expo-router segments, e.g. "Shopping — HomeCart".
+ * For dynamic routes pass the loaded name; until it is known a neutral placeholder is used.
+ */
+export function getDocumentTitle(segments: readonly string[], dynamicLabel?: string | null): string {
+  const key = segments.join('/');
+  if (DYNAMIC_ROUTES.includes(key)) {
+    const name = dynamicLabel?.trim();
+    return `${name || LOADING_LABEL} — ${APP_NAME}`;
+  }
+  const label = TITLES[key];
   return label ? `${label} — ${APP_NAME}` : APP_NAME;
 }

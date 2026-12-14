@@ -1,7 +1,20 @@
 import { supabase } from '@/lib/supabase';
-import type { Household } from '@/lib/types';
+import type { Household, HouseholdRole } from '@/lib/types';
 
-export async function getMyHousehold(): Promise<Household | null> {
+// invite_code is intentionally not selectable by members (KAN-53); never use select('*').
+const HOUSEHOLD_COLUMNS = 'id, name, created_by, created_at, timezone';
+
+export type Membership = { household: Household; role: HouseholdRole };
+
+export function deviceTimeZone(): string {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+  } catch {
+    return 'UTC';
+  }
+}
+
+export async function getMyMembership(): Promise<Membership | null> {
   const {
     data: { user },
   } = await supabase.auth.getUser();
@@ -9,7 +22,7 @@ export async function getMyHousehold(): Promise<Household | null> {
 
   const { data: membership, error: memberError } = await supabase
     .from('household_members')
-    .select('household_id')
+    .select('household_id, role')
     .eq('user_id', user.id)
     .limit(1)
     .maybeSingle();
@@ -19,12 +32,16 @@ export async function getMyHousehold(): Promise<Household | null> {
 
   const { data: household, error } = await supabase
     .from('households')
-    .select('*')
+    .select(HOUSEHOLD_COLUMNS)
     .eq('id', membership.household_id)
     .single();
 
   if (error) throw error;
-  return household;
+  return { household, role: membership.role as HouseholdRole };
+}
+
+export async function getMyHousehold(): Promise<Household | null> {
+  return (await getMyMembership())?.household ?? null;
 }
 
 export async function createHousehold(name: string): Promise<Household> {
@@ -39,8 +56,8 @@ export async function createHousehold(name: string): Promise<Household> {
   const { data, error } = await supabase
     .from('households')
     // created_by defaults to auth.uid() in the database and is enforced by RLS.
-    .insert({ name: trimmed })
-    .select()
+    .insert({ name: trimmed, timezone: deviceTimeZone() })
+    .select(HOUSEHOLD_COLUMNS)
     .single();
 
   if (error) throw error;
@@ -53,4 +70,29 @@ export async function joinHouseholdByInvite(inviteCode: string): Promise<string>
   });
   if (error) throw error;
   return data as string;
+}
+
+/** Owner only: the database raises 42501 for members. */
+export async function getInviteCode(householdId: string): Promise<string> {
+  const { data, error } = await supabase.rpc('get_household_invite_code', { hid: householdId });
+  if (error) throw error;
+  return data as string;
+}
+
+/** Owner only. */
+export async function regenerateInviteCode(householdId: string): Promise<string> {
+  const { data, error } = await supabase.rpc('regenerate_household_invite_code', { hid: householdId });
+  if (error) throw error;
+  return data as string;
+}
+
+/** Owner only (RLS). Reminder schedules use this zone (AC15). */
+export async function updateHouseholdTimezone(householdId: string, timezone: string): Promise<void> {
+  const { data, error } = await supabase
+    .from('households')
+    .update({ timezone })
+    .eq('id', householdId)
+    .select('id');
+  if (error) throw error;
+  if (!data || data.length === 0) throw new Error('Only the household admin can change the time zone');
 }

@@ -1,66 +1,104 @@
-import { useLocalSearchParams } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
-import {
-  ActivityIndicator,
-  FlatList,
-  Pressable,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
+import { Stack, useLocalSearchParams } from 'expo-router';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ActivityIndicator, SectionList, StyleSheet, Text, TextInput, View } from 'react-native';
 
+import { CategoryChips } from '@/components/CategoryChips';
+import { Chip } from '@/components/Chip';
 import { ErrorText } from '@/components/ErrorText';
+import { ItemForm, type ItemFormValues } from '@/components/ItemForm';
+import { ItemRow } from '@/components/ItemRow';
+import { useHousehold } from '@/contexts/HouseholdContext';
+import { EMPTY_FILTER, filterItems, groupByCategory, type ItemFilter, type StatusFilter } from '@/lib/categories';
+import { formatWhen } from '@/lib/format';
+import { findPendingMatch, formatQuantity, parseQuantity } from '@/lib/itemMerge';
+import { applyRealtimeChange, deleteOptimistic, removeById, upsertById, type RealtimeChange } from '@/lib/itemStore';
+import {
+  addItem,
+  deleteItemRemote,
+  fetchProfileNames,
+  messageOf,
+  notifyItemEvent,
+  personLabel,
+  setPurchased,
+  updateItem,
+} from '@/lib/items';
+import { can } from '@/lib/roles';
 import { supabase } from '@/lib/supabase';
+import { colors, TOUCH_TARGET } from '@/lib/theme';
+import { setDynamicTitle } from '@/lib/titleStore';
 import type { ListItem } from '@/lib/types';
 
+const STATUS_OPTIONS: readonly { value: StatusFilter; label: string }[] = [
+  { value: 'all', label: 'All' },
+  { value: 'pending', label: 'Pending' },
+  { value: 'purchased', label: 'Purchased' },
+];
+
+/** Neutral gray bar shown instead of any generic label until the list name loads (KAN-47). */
+function TitleSkeleton({ wide = false }: { wide?: boolean }) {
+  return <View accessibilityLabel="Loading list name" style={[styles.skeleton, wide && styles.skeletonWide]} />;
+}
+
 export default function ListDetailScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, name: nameParam } = useLocalSearchParams<{ id: string; name?: string }>();
   const listId = typeof id === 'string' ? id : '';
-  const [items, setItems] = useState<ListItem[]>([]);
-  const [name, setName] = useState('');
-  const [qty, setQty] = useState('1');
+  const { household, role, categories } = useHousehold();
+  const timeZone = household?.timezone ?? 'UTC';
+  const canEdit = can(role, 'editItems');
+
+  const [listName, setListName] = useState<string | null>(
+    typeof nameParam === 'string' && nameParam.trim() ? nameParam.trim() : null,
+  );
+  const [items, setItemsState] = useState<ListItem[]>([]);
+  const itemsRef = useRef<ListItem[]>([]);
+  const [names, setNames] = useState<Record<string, string>>({});
+  const [filter, setFilter] = useState<ItemFilter>(EMPTY_FILTER);
+  const [editingId, setEditingId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
 
-  const load = useCallback(async () => {
-    if (!listId) return;
-    setLoading(true);
-    setError(null);
+  const setItems = useCallback((next: ListItem[]) => {
+    itemsRef.current = next;
+    setItemsState(next);
+  }, []);
+
+  const loadNames = useCallback(async (rows: readonly ListItem[]) => {
+    const ids = rows.flatMap((r) => [r.added_by, r.purchased_by]).filter((v): v is string => Boolean(v));
     try {
-      const { data, error: fetchError } = await supabase
-        .from('list_items')
-        .select('*')
-        .eq('list_id', listId)
-        .order('created_at', { ascending: true });
-      if (fetchError) throw fetchError;
-      setItems(data ?? []);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Failed to load items');
-    } finally {
-      setLoading(false);
+      const fetched = await fetchProfileNames(ids);
+      setNames((prev) => ({ ...prev, ...fetched }));
+    } catch {
+      // Names are decoration; the row falls back to "A member".
     }
-  }, [listId]);
+  }, []);
+
+  // The tab/header title follows the list name; cleared on leave so the next list never
+  // flashes the previous (or a generic) title.
+  useEffect(() => {
+    setDynamicTitle(listName);
+  }, [listName]);
+  useEffect(() => () => setDynamicTitle(null), []);
 
   useEffect(() => {
+    if (!listId) return;
     let cancelled = false;
     void (async () => {
-      if (!listId) return;
       setLoading(true);
       setError(null);
       try {
-        const { data, error: fetchError } = await supabase
-          .from('list_items')
-          .select('*')
-          .eq('list_id', listId)
-          .order('created_at', { ascending: true });
+        const [listRes, itemsRes] = await Promise.all([
+          supabase.from('lists').select('name').eq('id', listId).maybeSingle(),
+          supabase.from('list_items').select('*').eq('list_id', listId).order('created_at', { ascending: true }),
+        ]);
         if (cancelled) return;
-        if (fetchError) throw fetchError;
-        setItems(data ?? []);
+        if (listRes.error) throw listRes.error;
+        if (itemsRes.error) throw itemsRes.error;
+        if (listRes.data?.name) setListName(listRes.data.name);
+        setItems(itemsRes.data ?? []);
+        void loadNames(itemsRes.data ?? []);
       } catch (e) {
-        if (!cancelled) {
-          setError(e instanceof Error ? e.message : 'Failed to load items');
-        }
+        if (!cancelled) setError(messageOf(e, 'Failed to load items'));
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -68,152 +106,232 @@ export default function ListDetailScreen() {
     return () => {
       cancelled = true;
     };
-  }, [listId]);
+  }, [listId, loadNames, setItems]);
 
+  // Realtime. INSERT/UPDATE are filtered to this list. DELETE events cannot be filtered
+  // (Postgres only sends the primary key), so DELETE is unfiltered and applied by id (KAN-54).
   useEffect(() => {
     if (!listId) return;
-
+    const apply = (payload: unknown) => {
+      const next = applyRealtimeChange(itemsRef.current, payload as RealtimeChange<ListItem>);
+      setItems(next);
+      void loadNames(next);
+    };
+    const filterForList = `list_id=eq.${listId}`;
     const channel = supabase
       .channel(`list_items:${listId}`)
-      .on(
-        'postgres_changes',
-        {
-          event: '*',
-          schema: 'public',
-          table: 'list_items',
-          filter: `list_id=eq.${listId}`,
-        },
-        () => {
-          void load();
-        },
-      )
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'list_items', filter: filterForList }, apply)
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'list_items', filter: filterForList }, apply)
+      .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'list_items' }, apply)
       .subscribe();
-
     return () => {
       void supabase.removeChannel(channel);
     };
-  }, [listId, load]);
+  }, [listId, loadNames, setItems]);
 
-  async function addItem() {
-    const trimmed = name.trim();
-    if (!trimmed || !listId) return;
+  const handleAdd = useCallback(
+    async (values: ItemFormValues): Promise<boolean> => {
+      setError(null);
+      setNotice(null);
+      const name = values.name.trim();
+      const quantity = parseQuantity(values.qty);
+      if (!name) {
+        setError('Item name is required');
+        return false;
+      }
+      if (quantity === null) {
+        setError('Enter a quantity greater than 0');
+        return false;
+      }
+      try {
+        // KAN-51: the RPC merges into the pending twin server-side; the local match is
+        // only used to tell the user what happened.
+        const twin = findPendingMatch(itemsRef.current, name, values.unit);
+        const row = await addItem({ listId, name, quantity, unit: values.unit.trim(), categoryId: values.categoryId });
+        setItems(upsertById(itemsRef.current, row));
+        void loadNames([row]);
+        if (twin) setNotice(`Added to existing "${twin.name}" - now ${formatQuantity(row.quantity, row.unit)}`);
+        notifyItemEvent('item_added', row.id);
+        return true;
+      } catch (e) {
+        setError(messageOf(e, 'Could not add item'));
+        return false;
+      }
+    },
+    [listId, loadNames, setItems],
+  );
 
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-
-    const { error: insertError } = await supabase.from('list_items').insert({
-      list_id: listId,
-      name: trimmed,
-      qty: qty.trim() || '1',
-      added_by: user?.id ?? null,
-    });
-
-    if (insertError) {
-      setError(insertError.message);
-      return;
+  async function togglePurchased(item: ListItem) {
+    setError(null);
+    try {
+      const row = await setPurchased(item.id, !item.checked);
+      // Restoring into an identical pending item folds this row away server-side.
+      const base = row.id === item.id ? itemsRef.current : removeById(itemsRef.current, item.id);
+      setItems(upsertById(base, row));
+      void loadNames([row]);
+      if (row.checked) notifyItemEvent('item_purchased', row.id);
+    } catch (e) {
+      setError(messageOf(e, 'Could not update item'));
     }
-
-    setName('');
-    setQty('1');
-    await load();
   }
 
-  async function toggleChecked(item: ListItem) {
-    const { error: updateError } = await supabase
-      .from('list_items')
-      .update({ checked: !item.checked })
-      .eq('id', item.id);
-    if (updateError) setError(updateError.message);
+  async function handleEdit(item: ListItem, values: ItemFormValues): Promise<boolean> {
+    const name = values.name.trim();
+    const quantity = parseQuantity(values.qty);
+    if (!name || quantity === null) {
+      setError(!name ? 'Item name is required' : 'Enter a quantity greater than 0');
+      return false;
+    }
+    try {
+      const unit = values.unit.trim();
+      await updateItem(item.id, { name, quantity, unit, categoryId: values.categoryId });
+      setItems(
+        itemsRef.current.map((i) =>
+          i.id === item.id ? { ...i, name, quantity, qty: String(quantity), unit, category_id: values.categoryId } : i,
+        ),
+      );
+      setEditingId(null);
+      setError(null);
+      return true;
+    } catch (e) {
+      setError(messageOf(e, 'Could not save item'));
+      return false;
+    }
   }
 
-  async function deleteItem(itemId: string) {
-    const { error: deleteError } = await supabase.from('list_items').delete().eq('id', itemId);
-    if (deleteError) setError(deleteError.message);
+  function handleDelete(itemId: string) {
+    setError(null);
+    // KAN-54: the row leaves the screen immediately and returns only if the server refuses.
+    void deleteOptimistic({
+      getItems: () => itemsRef.current,
+      setItems,
+      id: itemId,
+      remoteDelete: deleteItemRemote,
+      onError: setError,
+    });
   }
 
-  if (loading) {
-    return (
-      <View style={styles.centered}>
-        <ActivityIndicator size="large" />
+  const sections = useMemo(
+    () => groupByCategory(filterItems(items, filter), categories),
+    [items, filter, categories],
+  );
+
+  const header = (
+    <View style={styles.header}>
+      {listName ? (
+        <Text accessibilityRole="header" style={styles.heading}>
+          {listName}
+        </Text>
+      ) : (
+        <TitleSkeleton wide />
+      )}
+
+      {canEdit ? <ItemForm categories={categories} submitLabel="Add item" onSubmit={handleAdd} /> : null}
+      {notice ? <Text style={styles.notice}>{notice}</Text> : null}
+      {error ? <ErrorText style={styles.error}>{error}</ErrorText> : null}
+
+      <TextInput
+        accessibilityLabel="Search items"
+        placeholder="Search items"
+        style={styles.search}
+        value={filter.text}
+        onChangeText={(text) => setFilter({ ...filter, text })}
+      />
+      <View style={styles.chipRow}>
+        {STATUS_OPTIONS.map((o) => (
+          <Chip
+            key={o.value}
+            label={o.label}
+            selected={filter.status === o.value}
+            onPress={() => setFilter({ ...filter, status: o.value })}
+          />
+        ))}
       </View>
-    );
-  }
+      <CategoryChips
+        allowAll
+        categories={categories}
+        selectedId={filter.categoryId}
+        onSelect={(categoryId) => setFilter({ ...filter, categoryId })}
+      />
+    </View>
+  );
 
   return (
     <View style={styles.container}>
-      <View style={styles.form}>
-        <TextInput
-          placeholder="Item name"
-          style={[styles.input, { flex: 2 }]}
-          value={name}
-          onChangeText={setName}
-        />
-        <TextInput placeholder="Qty" style={[styles.input, { flex: 1 }]} value={qty} onChangeText={setQty} />
-        <Pressable style={styles.addButton} onPress={addItem}>
-          <Text style={styles.addButtonText}>Add</Text>
-        </Pressable>
-      </View>
-
-      {error ? <ErrorText style={styles.error}>{error}</ErrorText> : null}
-
-      <FlatList
-        data={items}
+      <Stack.Screen
+        options={{
+          title: listName ?? '',
+          headerTitle: listName ? undefined : () => <TitleSkeleton />,
+        }}
+      />
+      {loading ? <ActivityIndicator style={styles.spinner} size="small" color={colors.primary} /> : null}
+      <SectionList
+        sections={sections}
         keyExtractor={(item) => item.id}
-        contentContainerStyle={{ gap: 8 }}
-        ListEmptyComponent={<Text style={styles.empty}>No items yet.</Text>}
-        renderItem={({ item }) => (
-          <View style={styles.row}>
-            <Pressable style={styles.checkbox} onPress={() => void toggleChecked(item)}>
-              <Text>{item.checked ? '☑' : '☐'}</Text>
-            </Pressable>
-            <View style={{ flex: 1 }}>
-              <Text style={[styles.itemName, item.checked && styles.itemChecked]}>{item.name}</Text>
-              <Text style={styles.itemQty}>Qty: {item.qty}</Text>
+        keyboardShouldPersistTaps="handled"
+        stickySectionHeadersEnabled={false}
+        ListHeaderComponent={header}
+        contentContainerStyle={styles.content}
+        ItemSeparatorComponent={() => <View style={{ height: 8 }} />}
+        ListEmptyComponent={
+          loading ? undefined : (
+            <Text style={styles.empty}>
+              {items.length === 0 ? 'No items yet.' : 'No items match your search or filters.'}
+            </Text>
+          )
+        }
+        renderSectionHeader={({ section }) => <Text style={styles.sectionHeader}>{section.title}</Text>}
+        renderItem={({ item }) =>
+          editingId === item.id ? (
+            <View style={styles.editor}>
+              <ItemForm
+                categories={categories}
+                submitLabel="Save"
+                initial={{ name: item.name, qty: String(item.quantity), unit: item.unit, categoryId: item.category_id }}
+                onSubmit={(values) => handleEdit(item, values)}
+                onCancel={() => setEditingId(null)}
+              />
             </View>
-            <Pressable onPress={() => void deleteItem(item.id)}>
-              <Text style={styles.delete}>Delete</Text>
-            </Pressable>
-          </View>
-        )}
+          ) : (
+            <ItemRow
+              item={item}
+              canEdit={canEdit}
+              addedBy={personLabel(item.added_by, names)}
+              purchasedBy={personLabel(item.purchased_by, names, 'A member')}
+              purchasedWhen={formatWhen(item.purchased_at, timeZone)}
+              onToggle={() => void togglePurchased(item)}
+              onEdit={() => setEditingId(item.id)}
+              onDelete={() => handleDelete(item.id)}
+            />
+          )
+        }
       />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, padding: 16, backgroundColor: '#f4f6f8' },
-  centered: { flex: 1, justifyContent: 'center', alignItems: 'center' },
-  form: { flexDirection: 'row', gap: 8, marginBottom: 12 },
-  input: {
+  container: { flex: 1, backgroundColor: colors.primaryLight },
+  content: { padding: 16, paddingBottom: 48 },
+  header: { gap: 10, marginBottom: 8 },
+  heading: { fontSize: 26, fontWeight: '700', color: colors.text },
+  skeleton: { height: 20, width: 120, borderRadius: 6, backgroundColor: colors.border },
+  skeletonWide: { height: 30, width: 220 },
+  spinner: { position: 'absolute', top: 8, right: 16, zIndex: 1 },
+  search: {
+    minHeight: TOUCH_TARGET,
     borderWidth: 1,
-    borderColor: '#d0d7de',
-    borderRadius: 8,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
-    backgroundColor: '#fff',
-    fontSize: 16,
-  },
-  addButton: {
-    justifyContent: 'center',
-    backgroundColor: '#0b6e4f',
-    borderRadius: 8,
-    paddingHorizontal: 12,
-  },
-  addButtonText: { color: '#fff', fontWeight: '600' },
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    backgroundColor: '#fff',
+    borderColor: colors.border,
     borderRadius: 10,
-    padding: 12,
+    paddingHorizontal: 12,
+    backgroundColor: colors.white,
+    fontSize: 16,
+    color: colors.text,
   },
-  checkbox: { padding: 4 },
-  itemName: { fontSize: 16, fontWeight: '600' },
-  itemChecked: { textDecorationLine: 'line-through', color: '#777' },
-  itemQty: { color: '#666', fontSize: 13 },
-  delete: { color: '#b42318' },
-  empty: { textAlign: 'center', color: '#666', marginTop: 24 },
-  error: { marginBottom: 8 },
+  chipRow: { flexDirection: 'row', gap: 8 },
+  notice: { color: colors.primary, fontWeight: '600' },
+  error: { marginVertical: 4 },
+  sectionHeader: { fontSize: 15, fontWeight: '700', color: colors.primary, marginTop: 16, marginBottom: 6 },
+  editor: { backgroundColor: colors.white, borderRadius: 12, padding: 12, borderWidth: 1, borderColor: colors.primary },
+  empty: { textAlign: 'center', color: colors.textMuted, marginTop: 24 },
 });

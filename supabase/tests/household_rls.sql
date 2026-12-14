@@ -27,7 +27,8 @@ exception when insufficient_privilege then
 end $$;
 
 -- Capture A's invite code while still A, then switch to B.
-select invite_code as a_invite_code from public.households where name = 'A home' \gset
+-- Fixpack 3 (KAN-53) hides households.invite_code from direct SELECT; owners use the RPC.
+select public.get_household_invite_code((select id from public.households where name = 'A home')) as a_invite_code \gset
 
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000b2","role":"authenticated"}', true);
 select case when count(*) = 0 then 'PASS' else 'FAIL' end as b_cannot_see_a from public.households;
