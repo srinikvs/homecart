@@ -38,7 +38,8 @@ export async function createHousehold(name: string): Promise<Household> {
 
   const { data, error } = await supabase
     .from('households')
-    .insert({ name: trimmed, created_by: user.id })
+    // created_by defaults to auth.uid() in the database and is enforced by RLS.
+    .insert({ name: trimmed })
     .select()
     .single();
 

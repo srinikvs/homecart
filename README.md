@@ -60,7 +60,9 @@ Do **not** commit `.env` files or secrets.
 - `lists` — per household
 - `list_items` — `name`, `qty`, `checked`, `added_by`, timestamps
 
-Members join via `join_household_by_invite(code)` RPC. RLS restricts all reads/writes to the user’s household.
+Members join via `join_household_by_invite(code)` RPC. RLS restricts all reads/writes to the user’s household. The creator becomes the `owner` (admin) member via a trigger; `created_by` defaults to `auth.uid()`.
+
+Migration `20251214120000_household_create_rls.sql` fixes household creation (KAN-43 D1). Apply it to **dev only** (`supabase link --project-ref omguciptbhaiaawmgtyo && supabase db push`) and verify with `supabase/tests/household_rls.sql`.
 
 ## Run locally (Expo Go)
 
