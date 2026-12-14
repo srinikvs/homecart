@@ -3,6 +3,7 @@ import { useEffect } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 
 import { AuthProvider, useAuth } from '@/contexts/AuthContext';
+import { getAuthRedirect } from '@/lib/authGuard';
 
 function RootNavigator() {
   const { session, loading } = useAuth();
@@ -12,13 +13,8 @@ function RootNavigator() {
   useEffect(() => {
     if (loading) return;
 
-    const inAuthGroup = segments[0] === '(auth)';
-
-    if (!session && !inAuthGroup) {
-      router.replace('/(auth)/sign-in');
-    } else if (session && inAuthGroup) {
-      router.replace('/');
-    }
+    const target = getAuthRedirect({ hasSession: Boolean(session), loading, segments });
+    if (target) router.replace(target);
   }, [session, loading, segments, router]);
 
   if (loading) {
