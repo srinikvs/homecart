@@ -64,6 +64,8 @@ Members join via `join_household_by_invite(code)` RPC. RLS restricts all reads/w
 
 Migration `20251214120000_household_create_rls.sql` fixes household creation (KAN-43 D1). Apply it to **dev only** (`supabase link --project-ref omguciptbhaiaawmgtyo && supabase db push`) and verify with `supabase/tests/household_rls.sql`.
 
+Migration `20251215120000_fix_household_members_rls_recursion.sql` fixes KAN-50 (`household_members` SELECT returned 500 / `54001 stack depth limit exceeded`): the membership helpers `is_household_member` / `is_list_member` are now `SECURITY DEFINER`, so the policy no longer re-enters itself. Apply to **dev only** and re-run `supabase/tests/household_rls.sql`.
+
 ## Run locally (Expo Go)
 
 ```bash

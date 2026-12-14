@@ -1,6 +1,14 @@
-import { Stack } from 'expo-router';
+import { Redirect, Stack } from 'expo-router';
+
+import { useAuth } from '@/contexts/AuthContext';
+import { HOME_ROUTE } from '@/lib/authGuard';
 
 export default function AuthLayout() {
+  const { session, loading } = useAuth();
+
+  // Signed-in users opening /sign-in directly go home, without waiting on the root guard effect.
+  if (!loading && session) return <Redirect href={HOME_ROUTE} />;
+
   return (
     <Stack screenOptions={{ headerShown: false }}>
       <Stack.Screen name="sign-in" options={{ title: 'Sign in' }} />

@@ -1,14 +1,20 @@
 import { Stack, useRouter, useSegments } from 'expo-router';
 import { useEffect } from 'react';
-import { ActivityIndicator, View } from 'react-native';
+import { ActivityIndicator, Platform, View } from 'react-native';
 
 import { AuthProvider, useAuth } from '@/contexts/AuthContext';
 import { getAuthRedirect } from '@/lib/authGuard';
+import { getDocumentTitle } from '@/lib/documentTitle';
 
 function RootNavigator() {
   const { session, loading } = useAuth();
   const segments = useSegments();
   const router = useRouter();
+  const title = getDocumentTitle(segments);
+
+  useEffect(() => {
+    if (Platform.OS === 'web' && typeof document !== 'undefined') document.title = title;
+  }, [title]);
 
   useEffect(() => {
     if (loading) return;

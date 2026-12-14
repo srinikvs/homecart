@@ -10,6 +10,7 @@ import {
   View,
 } from 'react-native';
 
+import { ErrorText } from '@/components/ErrorText';
 import { supabase } from '@/lib/supabase';
 import type { ListItem } from '@/lib/types';
 
@@ -154,7 +155,7 @@ export default function ListDetailScreen() {
         </Pressable>
       </View>
 
-      {error ? <Text style={styles.error}>{error}</Text> : null}
+      {error ? <ErrorText style={styles.error}>{error}</ErrorText> : null}
 
       <FlatList
         data={items}
@@ -214,5 +215,5 @@ const styles = StyleSheet.create({
   itemQty: { color: '#666', fontSize: 13 },
   delete: { color: '#b42318' },
   empty: { textAlign: 'center', color: '#666', marginTop: 24 },
-  error: { color: '#b42318', marginBottom: 8 },
+  error: { marginBottom: 8 },
 });

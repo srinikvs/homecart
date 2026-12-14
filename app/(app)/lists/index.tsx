@@ -10,6 +10,7 @@ import {
   View,
 } from 'react-native';
 
+import { ErrorText } from '@/components/ErrorText';
 import { useAuth } from '@/contexts/AuthContext';
 import { getMyHousehold } from '@/lib/household';
 import { supabase } from '@/lib/supabase';
@@ -117,7 +118,7 @@ export default function ListsScreen() {
         </Pressable>
       </View>
 
-      {error ? <Text style={styles.error}>{error}</Text> : null}
+      {error ? <ErrorText style={styles.error}>{error}</ErrorText> : null}
 
       <FlatList
         data={lists}
@@ -177,7 +178,7 @@ const styles = StyleSheet.create({
   },
   listName: { fontSize: 17, fontWeight: '600' },
   empty: { color: '#666', textAlign: 'center', marginTop: 24 },
-  error: { color: '#b42318', marginVertical: 8 },
+  error: { marginVertical: 8 },
   signOut: { alignItems: 'center', paddingVertical: 16 },
   signOutText: { color: '#555' },
 });

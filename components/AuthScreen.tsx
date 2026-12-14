@@ -11,6 +11,7 @@ import {
   View,
 } from 'react-native';
 
+import { ErrorText } from '@/components/ErrorText';
 import { validateCredentials, type CredentialErrors } from '@/lib/validation';
 
 type Props = {
@@ -62,11 +63,7 @@ export function AuthScreen({ title, subtitle, submitLabel, onSubmit, footer }: P
           value={email}
           onChangeText={setEmail}
         />
-        {fieldErrors.email ? (
-          <Text accessibilityRole="alert" style={styles.error}>
-            {fieldErrors.email}
-          </Text>
-        ) : null}
+        {fieldErrors.email ? <ErrorText>{fieldErrors.email}</ErrorText> : null}
         <TextInput
           autoCapitalize="none"
           autoComplete="password"
@@ -76,17 +73,9 @@ export function AuthScreen({ title, subtitle, submitLabel, onSubmit, footer }: P
           value={password}
           onChangeText={setPassword}
         />
-        {fieldErrors.password ? (
-          <Text accessibilityRole="alert" style={styles.error}>
-            {fieldErrors.password}
-          </Text>
-        ) : null}
+        {fieldErrors.password ? <ErrorText>{fieldErrors.password}</ErrorText> : null}
 
-        {error ? (
-          <Text accessibilityRole="alert" style={styles.error}>
-            {error}
-          </Text>
-        ) : null}
+        {error ? <ErrorText>{error}</ErrorText> : null}
 
         <Pressable
           disabled={submitting}
@@ -164,11 +153,6 @@ const styles = StyleSheet.create({
   },
   inputInvalid: {
     borderColor: '#b42318',
-  },
-  error: {
-    color: '#b42318',
-    fontSize: 16,
-    fontWeight: '500',
   },
   link: {
     color: '#0b6e4f',

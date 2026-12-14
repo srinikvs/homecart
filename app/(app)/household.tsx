@@ -10,6 +10,7 @@ import {
   View,
 } from 'react-native';
 
+import { ErrorText } from '@/components/ErrorText';
 import { useAuth } from '@/contexts/AuthContext';
 import {
   createHousehold,
@@ -123,7 +124,7 @@ export default function HouseholdScreen() {
         <PrimaryButton disabled={busy} label="Join" onPress={handleJoin} />
       </View>
 
-      {error ? <Text style={styles.error}>{error}</Text> : null}
+      {error ? <ErrorText>{error}</ErrorText> : null}
       {busy ? <ActivityIndicator /> : null}
 
       <Pressable style={styles.signOut} onPress={() => void signOut()}>
@@ -181,7 +182,6 @@ const styles = StyleSheet.create({
   },
   buttonDisabled: { opacity: 0.7 },
   buttonText: { color: '#fff', fontWeight: '600' },
-  error: { color: '#b42318' },
   signOut: { marginTop: 24, alignItems: 'center' },
   signOutText: { color: '#555' },
 });
