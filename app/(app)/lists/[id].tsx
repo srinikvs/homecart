@@ -35,8 +35,8 @@ const STATUS_OPTIONS: readonly { value: StatusFilter; label: string }[] = [
 ];
 
 /** Neutral gray bar shown instead of any generic label until the list name loads (KAN-47). */
-function TitleSkeleton({ wide = false }: { wide?: boolean }) {
-  return <View accessibilityLabel="Loading list name" style={[styles.skeleton, wide && styles.skeletonWide]} />;
+function TitleSkeleton() {
+  return <View accessibilityLabel="Loading list name" style={styles.skeleton} />;
 }
 
 export default function ListDetailScreen() {
@@ -218,14 +218,7 @@ export default function ListDetailScreen() {
 
   const header = (
     <View style={styles.header}>
-      {listName ? (
-        <Text accessibilityRole="header" style={styles.heading}>
-          {listName}
-        </Text>
-      ) : (
-        <TitleSkeleton wide />
-      )}
-
+      {/* KAN-56: the list name is shown once, in the screen header (see Stack.Screen below). */}
       {canEdit ? <ItemForm categories={categories} submitLabel="Add item" onSubmit={handleAdd} /> : null}
       {notice ? <Text style={styles.notice}>{notice}</Text> : null}
       {error ? <ErrorText style={styles.error}>{error}</ErrorText> : null}
@@ -314,9 +307,7 @@ const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.primaryLight },
   content: { padding: 16, paddingBottom: 48 },
   header: { gap: 10, marginBottom: 8 },
-  heading: { fontSize: 26, fontWeight: '700', color: colors.text },
   skeleton: { height: 20, width: 120, borderRadius: 6, backgroundColor: colors.border },
-  skeletonWide: { height: 30, width: 220 },
   spinner: { position: 'absolute', top: 8, right: 16, zIndex: 1 },
   search: {
     minHeight: TOUCH_TARGET,

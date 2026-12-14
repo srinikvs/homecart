@@ -5,12 +5,16 @@
 // Bare specifier is mapped to npm:@supabase/supabase-js@2 by ./deno.json.
 import { createClient } from '@supabase/supabase-js';
 
+import { parseExtraOrigins, serveWithCors } from '../_shared/cors.ts';
 import { dispatchPush, ExpoPushProvider, planPush, type NotificationEvent } from '../_shared/notifications.ts';
 import { loadRecipients } from '../_shared/recipients.ts';
 
 const EVENTS: readonly NotificationEvent[] = ['item_added', 'item_purchased'];
 
-Deno.serve(async (req) => {
+// WEB_ORIGINS (optional function secret): comma-separated extra web origins, e.g. production.
+const extraOrigins = () => parseExtraOrigins(Deno.env.get('WEB_ORIGINS'));
+
+async function handle(req: Request): Promise<Response> {
   if (req.method !== 'POST') return new Response('Method not allowed', { status: 405 });
   const authorization = req.headers.get('Authorization');
   if (!authorization) return new Response('Unauthorized', { status: 401 });
@@ -57,4 +61,6 @@ Deno.serve(async (req) => {
   });
   const sent = await dispatchPush(new ExpoPushProvider(), messages);
   return Response.json({ sent });
-});
+}
+
+Deno.serve(serveWithCors(handle, extraOrigins));

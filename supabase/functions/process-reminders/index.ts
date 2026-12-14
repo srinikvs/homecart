@@ -8,6 +8,7 @@
 // Bare specifier is mapped to npm:@supabase/supabase-js@2 by ./deno.json.
 import { createClient } from '@supabase/supabase-js';
 
+import { parseExtraOrigins, serveWithCors } from '../_shared/cors.ts';
 import { dispatchPush, ExpoPushProvider, planPush } from '../_shared/notifications.ts';
 import { loadRecipients } from '../_shared/recipients.ts';
 import { planReminderRun, type ReminderRecord } from '../_shared/reminders.ts';
@@ -21,7 +22,10 @@ function timingSafeEqual(a: string, b: string): boolean {
   return diff === 0;
 }
 
-Deno.serve(async (req) => {
+// WEB_ORIGINS (optional function secret): comma-separated extra web origins, e.g. production.
+const extraOrigins = () => parseExtraOrigins(Deno.env.get('WEB_ORIGINS'));
+
+async function handle(req: Request): Promise<Response> {
   const secret = Deno.env.get('CRON_SECRET') ?? '';
   const provided = (req.headers.get('Authorization') ?? '').replace(/^Bearer\s+/i, '');
   if (!secret || !timingSafeEqual(provided, secret)) {
@@ -123,4 +127,6 @@ Deno.serve(async (req) => {
   }
 
   return Response.json({ due: plan.updates.length, claimed: claimed.size, added, pushed });
-});
+}
+
+Deno.serve(serveWithCors(handle, extraOrigins));

@@ -75,6 +75,8 @@ Migrations (apply to **dev only**, in order, through `homecart-migrate-dev`; nev
 
 Then run `supabase/tests/household_rls.sql` and `supabase/tests/fixpack3_rls.sql` (both roll back) and deploy the functions in `supabase/functions/`: `process-reminders` (cron secret auth) and `notify` (user JWT; push on item added / purchased).
 
+CORS (KAN-55): both functions use `supabase/functions/_shared/cors.ts`. OPTIONS preflights are answered first, and every response (errors included) echoes an allowed `Origin` with `Vary: Origin` (never `*`). Allowed: `https://homecart-dev.pages.dev`, `http://localhost` on any port, and any origins listed in the optional function secret `WEB_ORIGINS` (comma-separated, e.g. the production web origin). Functions must be redeployed for changes to take effect.
+
 Roles (KAN-53, owner decision 2026-12-14): members can create and edit lists and items. Only the admin (owner) can see or generate the invite code, remove members, change household settings and delete the household. This is enforced in RLS/RPC and mirrored in the UI by `lib/roles.ts`.
 
 Push delivery goes through the `PushProvider` interface (`supabase/functions/_shared/notifications.ts`): `ExpoPushProvider` for real sends and `FakePushProvider` for tests. Receiving pushes on a device needs an EAS development or preview build; Expo Go and web only exercise the plumbing.
