@@ -11,6 +11,8 @@ import {
   View,
 } from 'react-native';
 
+import { validateCredentials, type CredentialErrors } from '@/lib/validation';
+
 type Props = {
   title: string;
   subtitle?: string;
@@ -23,10 +25,15 @@ export function AuthScreen({ title, subtitle, submitLabel, onSubmit, footer }: P
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<CredentialErrors>({});
   const [submitting, setSubmitting] = useState(false);
 
   async function handleSubmit() {
     setError(null);
+    const validation = validateCredentials(email, password);
+    setFieldErrors(validation.errors);
+    if (!validation.valid) return;
+
     setSubmitting(true);
     try {
       await onSubmit(email.trim(), password);
@@ -51,21 +58,35 @@ export function AuthScreen({ title, subtitle, submitLabel, onSubmit, footer }: P
           autoComplete="email"
           keyboardType="email-address"
           placeholder="Email"
-          style={styles.input}
+          style={[styles.input, fieldErrors.email && styles.inputInvalid]}
           value={email}
           onChangeText={setEmail}
         />
+        {fieldErrors.email ? (
+          <Text accessibilityRole="alert" style={styles.error}>
+            {fieldErrors.email}
+          </Text>
+        ) : null}
         <TextInput
           autoCapitalize="none"
           autoComplete="password"
           placeholder="Password"
           secureTextEntry
-          style={styles.input}
+          style={[styles.input, fieldErrors.password && styles.inputInvalid]}
           value={password}
           onChangeText={setPassword}
         />
+        {fieldErrors.password ? (
+          <Text accessibilityRole="alert" style={styles.error}>
+            {fieldErrors.password}
+          </Text>
+        ) : null}
 
-        {error ? <Text style={styles.error}>{error}</Text> : null}
+        {error ? (
+          <Text accessibilityRole="alert" style={styles.error}>
+            {error}
+          </Text>
+        ) : null}
 
         <Pressable
           disabled={submitting}
@@ -101,6 +122,9 @@ const styles = StyleSheet.create({
     backgroundColor: '#f4f6f8',
   },
   card: {
+    width: '100%',
+    maxWidth: 420,
+    alignSelf: 'center',
     backgroundColor: '#fff',
     borderRadius: 12,
     padding: 20,
@@ -138,8 +162,13 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     fontSize: 16,
   },
+  inputInvalid: {
+    borderColor: '#b42318',
+  },
   error: {
     color: '#b42318',
+    fontSize: 16,
+    fontWeight: '500',
   },
   link: {
     color: '#0b6e4f',

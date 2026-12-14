@@ -26,6 +26,9 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     },
     predictiveBackGestureEnabled: false,
   },
+  web: {
+    favicon: './assets/favicon.png',
+  },
   extra: {
     eas: {
       projectId: '28f75cb7-b99b-448c-986a-5b3d10835258',
