@@ -139,7 +139,7 @@ export function createFakeRepo(store, userId) {
     },
     async deleteItem(id) {
       const i = visibleItem(id);
-      if (!i) return null;
+      if (!i || i.purchased) return null;
       store.items.splice(store.items.indexOf(i), 1);
       return { id: i.id, name: i.name, quantity: i.quantity, unit: i.unit };
     },

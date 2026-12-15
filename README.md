@@ -139,7 +139,7 @@ Run with `npm test` (`__tests__/mcpTools.test.mjs`, `mcpProtocol.test.mjs`, `mcp
 | AC10 checkout all | Yes | History shows purchaser and time; real `checkout_list` transaction |
 | AC11 partial checkout, skipped | Yes | None |
 | AC12 empty checkout | Yes | None |
-| AC13 purchased items are history | Yes | None |
+| AC13 purchased items are history | Yes: `update_quantity` and `remove_item` reject purchased items (by `item_id` or `list_id` + name) with `ITEM_ALREADY_PURCHASED`; the delete itself only matches pending rows | None |
 | AC14 household isolation | Yes (against the RLS-like stand-in) | C against H1 ids on dev, nothing changes |
 | AC15 member rights, no owner powers | Yes (member B uses all tools; no owner-only inputs exist) | B on dev |
 | AC16 attribution | Partly (unknown or forged fields are rejected, names come from the caller) | `added_by` / `purchased_by` set by the `list_items_audit` trigger |

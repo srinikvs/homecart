@@ -158,7 +158,7 @@ export function createRepo(db: UserDb, userId: string): Repo {
 
     async deleteItem(itemId) {
       const { data, error } = await db
-        .from('list_items').delete().eq('id', itemId).select('id, name, quantity, unit');
+        .from('list_items').delete().eq('id', itemId).eq('checked', false).select('id, name, quantity, unit');
       if (error) fail(error, 'delete');
       const row = (data ?? [])[0] as { id: string; name: string; quantity: number | string; unit: string | null } | undefined;
       return row ? ({ id: row.id, name: row.name, quantity: Number(row.quantity), unit: row.unit ?? '' } satisfies RemovedItem) : null;

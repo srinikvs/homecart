@@ -166,6 +166,13 @@ test('setQuantity keeps the legacy qty text in step, only touches pending rows, 
   assert.equal(await createRepo(hidden, ME).setQuantity(uuid(500), 5), null);
 });
 
+test('deleteItem restricts the delete itself to pending (checked = false) rows', async () => {
+  const db = fakeDb({ tables: { list_items: [itemRow({ checked: true })] } });
+  assert.equal(await createRepo(db, ME).deleteItem(uuid(500)), null);
+  const del = db.calls.find((c) => c.mode === 'delete');
+  assert.ok(del.filters.some(([op, col, val]) => op === 'eq' && col === 'checked' && val === false));
+});
+
 test('deleteItem returns the removed row, or null when RLS deleted nothing', async () => {
   const db = fakeDb({ tables: { list_items: [itemRow()] } });
   assert.deepEqual(await createRepo(db, ME).deleteItem(uuid(500)), { id: uuid(500), name: 'MCP milk', quantity: 2.5, unit: 'L' });

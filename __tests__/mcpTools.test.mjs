@@ -243,6 +243,36 @@ test('remove_item deletes a pending item by item_id and by list_id + name', asyn
   assert.equal(store.items.length, 0);
 });
 
+test('remove_item on a purchased item by item_id returns ITEM_ALREADY_PURCHASED and keeps it', async () => {
+  const store = createStore();
+  const row = addRow(store, LIST_1, { name: 'MCP bread', purchased: true, purchased_by: USER_A });
+  const s = createTestServer(store);
+  err(await s.call('remove_item', { item_id: row.id }), 'ITEM_ALREADY_PURCHASED');
+  assert.equal(store.items.length, 1);
+  assert.equal(store.items[0].id, row.id);
+});
+
+test('remove_item on a purchased item by list_id + name returns ITEM_ALREADY_PURCHASED and keeps it', async () => {
+  const store = createStore();
+  addRow(store, LIST_1, { name: 'MCP bread', unit: 'loaf', purchased: true, purchased_by: USER_A });
+  const s = createTestServer(store);
+  err(await s.call('remove_item', { list_id: LIST_1, name: ' mcp  BREAD' }), 'ITEM_ALREADY_PURCHASED');
+  err(await s.call('remove_item', { list_id: LIST_1, name: 'MCP bread', unit: 'loaf' }), 'ITEM_ALREADY_PURCHASED');
+  err(await s.call('remove_item', { list_id: LIST_1, name: 'MCP bread', unit: 'bag' }), 'ITEM_NOT_FOUND');
+  assert.equal(store.items.length, 1);
+});
+
+test('remove_item still removes a pending item when a purchased one shares its name', async () => {
+  const store = createStore();
+  addRow(store, LIST_1, { name: 'MCP bread', purchased: true, purchased_by: USER_A });
+  const pending = addRow(store, LIST_1, { name: 'MCP bread' });
+  const s = createTestServer(store);
+  const out = ok(await s.call('remove_item', { list_id: LIST_1, name: 'MCP bread' }));
+  assert.equal(out.removed.id, pending.id);
+  assert.equal(store.items.length, 1);
+  assert.equal(store.items[0].purchased, true);
+});
+
 test('remove_item by name is ambiguous across units and removes nothing', async () => {
   const store = createStore();
   addRow(store, LIST_1, { name: 'MCP rice', unit: 'kg' });

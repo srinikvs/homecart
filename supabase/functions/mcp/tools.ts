@@ -44,6 +44,35 @@ async function resolvePending(ref: ItemRef, ctx: ToolContext): Promise<Item> {
   return matches[0];
 }
 
+const alreadyPurchased = () =>
+  new ToolError('ITEM_ALREADY_PURCHASED', 'That item is already purchased; purchased items are history.');
+
+async function resolveById(itemId: string, ctx: ToolContext): Promise<string> {
+  const item = await ctx.repo.findItemById(itemId);
+  if (!item) throw itemNotFound();
+  if (item.purchased) throw alreadyPurchased();
+  return item.id;
+}
+
+const normaliseKey = (s: string) => s.trim().replace(/\s+/g, ' ').toLowerCase();
+const PURCHASED_LOOKUP_LIMIT = 1000;
+
+/** Pending match by name; if there is none but a purchased item matches, say so rather than "not found". */
+async function resolveRemovableByName(ref: Extract<ItemRef, { kind: 'name' }>, ctx: ToolContext): Promise<string> {
+  if (!(await ctx.repo.getList(ref.listId))) throw listNotFound();
+  const pending = await ctx.repo.findPendingByName(ref.listId, ref.name, ref.unit);
+  if (pending.length === 1) return pending[0].id;
+  if (pending.length > 1) {
+    throw new ToolError('AMBIGUOUS_ITEM', `More than one item matches. Say which unit: ${describeCandidates(pending)}.`);
+  }
+  const purchased = await ctx.repo.listItems(ref.listId, { purchased: true, limit: PURCHASED_LOOKUP_LIMIT });
+  const wantedUnit = ref.unit === undefined ? undefined : normaliseKey(ref.unit);
+  const hit = purchased.some(
+    (i) => normaliseKey(i.name) === normaliseKey(ref.name) && (wantedUnit === undefined || normaliseKey(i.unit) === wantedUnit),
+  );
+  throw hit ? alreadyPurchased() : itemNotFound();
+}
+
 const listHouseholds: ToolDefinition = {
   name: 'list_households',
   description: 'List the households you belong to, with their lists and how many pending items each has. Use it to find list IDs.',
@@ -120,7 +149,8 @@ const removeItem: ToolDefinition = {
   annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false },
   async run(rawArgs, ctx) {
     const ref = parseItemRef(parseArgs(rawArgs, ['item_id', 'list_id', 'name', 'unit']));
-    const target = ref.kind === 'id' ? ref.itemId : (await resolvePending(ref, ctx)).id;
+    const target = ref.kind === 'id' ? await resolveById(ref.itemId, ctx) : await resolveRemovableByName(ref, ctx);
+    // The delete is itself restricted to pending rows, so a purchased row can never be removed here.
     const removed = await ctx.repo.deleteItem(target);
     if (!removed) throw itemNotFound();
     return { structured: { removed }, text: `Removed ${removed.name}.` };
