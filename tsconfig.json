@@ -8,5 +8,5 @@
     }
   },
   "include": ["**/*.ts", "**/*.tsx", ".expo/types/**/*.ts", "expo-env.d.ts"],
-  "exclude": ["supabase/functions/process-reminders", "supabase/functions/notify"]
+  "exclude": ["supabase/functions/process-reminders", "supabase/functions/notify", "supabase/functions/mcp/index.ts"]
 }
