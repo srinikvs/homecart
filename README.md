@@ -83,6 +83,71 @@ Push delivery goes through the `PushProvider` interface (`supabase/functions/_sh
 
 Shared pure logic (recurrence and time zones, reminder planning, merge matching, notification planning) lives in `supabase/functions/_shared/` and is re-exported from `lib/` so the app and the Edge Functions use identical code.
 
+## MCP server (KAN-57)
+
+`supabase/functions/mcp` is a Supabase Edge Function that exposes HomeCart as an [MCP](https://modelcontextprotocol.io) server over Streamable HTTP (JSON-RPC 2.0 over POST, JSON replies, stateless). It is a thin layer over the existing tables, RPCs and RLS: no new permissions, no new tables, no owner-only actions, and no service-role key for list or item access (the service role only reads push tokens and preferences, exactly like `notify`).
+
+Tools: `list_households`, `get_list` (read-only helpers), `add_item` (uses `add_list_item`, merges same name and unit), `remove_item`, `update_quantity`, and `checkout`. Items can be addressed by `item_id`, or by `list_id` + `name` (+ `unit`). **Checkout means "we bought these"**: the list's pending items (all, or the given `item_ids`) are marked purchased in one transaction by the new `checkout_list` function (migration `20251217120000_checkout_list.sql`, SECURITY INVOKER, built on `set_item_purchased`). Nothing is deleted and there are no payments.
+
+Behaviour worth knowing:
+
+- **Auth:** `Authorization: Bearer <the user's HomeCart access token>` on every request. The function validates it with `auth.getUser()` and then acts as that user, so RLS decides access. Missing, expired or invalid tokens get HTTP 401 with `WWW-Authenticate` before any tool runs. OAuth discovery is a v2 item.
+- **Errors:** business failures are tool results with `isError: true` and `{ code, message }` (`LIST_NOT_FOUND`, `ITEM_NOT_FOUND`, `AMBIGUOUS_ITEM`, `ITEM_ALREADY_PURCHASED`, `NOTHING_TO_CHECK_OUT`, `INVALID_NAME`, `INVALID_QUANTITY`, `UNKNOWN_CATEGORY`, `INVALID_ARGUMENTS`, `RATE_LIMITED`, `INTERNAL_ERROR`). A list or item in another household looks exactly like one that does not exist.
+- **Rate limit:** 60 tool calls per minute per user (in memory per function instance).
+- **Notifications:** `add_item` sends `item_added`; `checkout` sends one `item_purchased` summary. They reuse `_shared/notifications.ts` and `recipients.ts` and respect preferences. A push failure is logged and never fails the tool call.
+- **Logs:** request id, tool name and error class only; never tokens, keys, bodies or invite codes.
+- The JSON-RPC layer is implemented directly (`protocol.ts`) rather than with the MCP TypeScript SDK, so it can be unit-tested in Node and has no extra Deno dependency.
+
+Configuration: variable names are listed in `supabase/functions/mcp/.env.example` (names only; values are Supabase function secrets on the **dev** project, never committed). `supabase/config.toml` sets `[functions.mcp] verify_jwt = false` because the function validates the token itself. CORS comes from `_shared/cors.ts` plus the `mcp-session-id` / `mcp-protocol-version` headers.
+
+### Run the server
+
+```bash
+# Local: provide the variables from .env.example in a git-ignored env file, then
+supabase functions serve mcp --env-file <your-local-env-file>
+# Endpoint: http://localhost:54321/functions/v1/mcp
+
+# Dev project (ITE, through Jenkins only; never prod):
+#   apply migration 20251217120000_checkout_list.sql via homecart-migrate-dev
+#   deploy `mcp` alongside notify and process-reminders via homecart-reminders-dev
+# Endpoint: https://<dev-project-ref>.supabase.co/functions/v1/mcp
+```
+
+### Connect a client
+
+Get an access token for a **dev** test user (for example by signing in to the dev app, or with supabase-js `signInWithPassword`), keep it in an environment variable such as `HOMECART_ACCESS_TOKEN`, and never paste it into files that are committed. Access tokens expire; refresh and restart the client when you get a 401.
+
+- **MCP Inspector:** `npx @modelcontextprotocol/inspector`, choose transport *Streamable HTTP*, set the URL to the endpoint, add the header `Authorization: Bearer <token>`, then *Connect* and *List Tools*.
+- **Cursor:** in `.cursor/mcp.json` (git-ignored) add `{ "mcpServers": { "homecart": { "url": "<endpoint>", "headers": { "Authorization": "Bearer ${env:HOMECART_ACCESS_TOKEN}" } } } }`.
+- **Claude Desktop:** it reaches remote servers through the `mcp-remote` bridge. In `claude_desktop_config.json` add a server with `"command": "npx"` and `"args": ["mcp-remote", "<endpoint>", "--header", "Authorization:${AUTH_HEADER}"]`, with `"env": { "AUTH_HEADER": "Bearer <token>" }`. Then ask, for example, "add 2 litres of milk to the Costco list".
+
+### Acceptance criteria: tests versus manual dev check
+
+Run with `npm test` (`__tests__/mcpTools.test.mjs`, `mcpProtocol.test.mjs`, `mcpRepo.test.mjs`). The tests use an in-memory stand-in that hides other households' rows the way RLS does, so real RLS, the database trigger and Realtime still need a check on dev.
+
+| AC | Covered by tests | Manual dev check still needed |
+| --- | --- | --- |
+| AC1 connect, six tools with schemas | Yes (`initialize`, `tools/list`) | Run once against the dev endpoint with a real token |
+| AC2 no or bad token gives 401 | Yes (none, wrong scheme, unknown, tampered, auth error) | Expired real token |
+| AC3 list households, no invite code | Yes | Real RLS for B and C on dev |
+| AC4 add new item | Yes (result, attribution, push call) | Appears in the app for A and B within 5 s without reload |
+| AC5 add merges | Yes | Real `add_list_item` merge, one pending row |
+| AC6 add validation | Yes | None |
+| AC7 update quantity (id, name, 0) | Yes | None |
+| AC8 ambiguous name | Yes | None |
+| AC9 remove item | Yes | Disappears from every open app (Realtime, KAN-54) |
+| AC10 checkout all | Yes | History shows purchaser and time; real `checkout_list` transaction |
+| AC11 partial checkout, skipped | Yes | None |
+| AC12 empty checkout | Yes | None |
+| AC13 purchased items are history | Yes | None |
+| AC14 household isolation | Yes (against the RLS-like stand-in) | C against H1 ids on dev, nothing changes |
+| AC15 member rights, no owner powers | Yes (member B uses all tools; no owner-only inputs exist) | B on dev |
+| AC16 attribution | Partly (unknown or forged fields are rejected, names come from the caller) | `added_by` / `purchased_by` set by the `list_items_audit` trigger |
+| AC17 notifications | Partly (right event and payload, failure does not fail the call) | Real push on the EAS build, respecting preferences |
+| AC18 no secrets | Yes for tool output, errors and the log lines the server writes | Skim the deployed function logs |
+| AC19 app unaffected | Yes (existing app tests still pass) | App works as before on dev |
+| AC20 prod untouched | No code targets prod | Confirm nothing was deployed or migrated on prod |
+
 ## Run locally (Expo Go)
 
 ```bash
