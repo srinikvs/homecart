@@ -11,6 +11,7 @@ import {
 } from 'react-native';
 
 import { AuthLink } from '@/components/AuthScreen';
+import { ErrorText } from '@/components/ErrorText';
 import { useAuth } from '@/contexts/AuthContext';
 
 export default function ResetPasswordScreen() {
@@ -51,7 +52,7 @@ export default function ResetPasswordScreen() {
           value={email}
           onChangeText={setEmail}
         />
-        {error ? <Text style={styles.error}>{error}</Text> : null}
+        {error ? <ErrorText>{error}</ErrorText> : null}
         {message ? <Text style={styles.success}>{message}</Text> : null}
         <Pressable
           disabled={submitting}
@@ -91,6 +92,5 @@ const styles = StyleSheet.create({
   },
   buttonDisabled: { opacity: 0.7 },
   buttonText: { color: '#fff', fontWeight: '600', fontSize: 16 },
-  error: { color: '#b42318' },
   success: { color: '#027a48' },
 });

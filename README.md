@@ -64,6 +64,25 @@ Members join via `join_household_by_invite(code)` RPC. RLS restricts all reads/w
 
 Migration `20251214120000_household_create_rls.sql` fixes household creation (KAN-43 D1). Apply it to **dev only** (`supabase link --project-ref omguciptbhaiaawmgtyo && supabase db push`) and verify with `supabase/tests/household_rls.sql`.
 
+Migration `20251215120000_fix_household_members_rls_recursion.sql` fixes KAN-50 (`household_members` SELECT returned 500 / `54001 stack depth limit exceeded`): the membership helpers `is_household_member` / `is_list_member` are now `SECURITY DEFINER`, so the policy no longer re-enters itself. Apply to **dev only** and re-run `supabase/tests/household_rls.sql`.
+
+### Fixpack 3 (KAN-43: KAN-47 follow-up, KAN-51 to KAN-54, AC5-AC19)
+
+Migrations (apply to **dev only**, in order, through `homecart-migrate-dev`; never prod):
+
+1. `20251216120000_fixpack3.sql` — household `timezone`; owner-only invite code (column hidden from members, read via `get_household_invite_code` / `regenerate_household_invite_code`); owner-only household update/delete and member removal; `profiles` (display names); preloaded `categories`; `list_items` `quantity`/`unit`/`category_id`/`purchased_by`/`purchased_at`; pending-unique index plus `add_list_item` and `set_item_purchased` RPCs (merge on add, merge on restore); purchase audit trigger; `reminders`, `push_tokens` (+ `register_push_token`) and `notification_preferences`.
+2. `20251216120100_reminders_cron.sql` — pg_cron job calling the `process-reminders` Edge Function every 5 minutes. Needs Vault secrets `project_url` and `reminders_cron_secret` (same value as the function secret `CRON_SECRET`); none are stored in the repo.
+
+Then run `supabase/tests/household_rls.sql` and `supabase/tests/fixpack3_rls.sql` (both roll back) and deploy the functions in `supabase/functions/`: `process-reminders` (cron secret auth) and `notify` (user JWT; push on item added / purchased).
+
+CORS (KAN-55): both functions use `supabase/functions/_shared/cors.ts`. OPTIONS preflights are answered first, and every response (errors included) echoes an allowed `Origin` with `Vary: Origin` (never `*`). Allowed: `https://homecart-dev.pages.dev`, `http://localhost` on any port, and any origins listed in the optional function secret `WEB_ORIGINS` (comma-separated, e.g. the production web origin). Functions must be redeployed for changes to take effect.
+
+Roles (KAN-53, owner decision 2026-12-14): members can create and edit lists and items. Only the admin (owner) can see or generate the invite code, remove members, change household settings and delete the household. This is enforced in RLS/RPC and mirrored in the UI by `lib/roles.ts`.
+
+Push delivery goes through the `PushProvider` interface (`supabase/functions/_shared/notifications.ts`): `ExpoPushProvider` for real sends and `FakePushProvider` for tests. Receiving pushes on a device needs an EAS development or preview build; Expo Go and web only exercise the plumbing.
+
+Shared pure logic (recurrence and time zones, reminder planning, merge matching, notification planning) lives in `supabase/functions/_shared/` and is re-exported from `lib/` so the app and the Edge Functions use identical code.
+
 ## Run locally (Expo Go)
 
 ```bash

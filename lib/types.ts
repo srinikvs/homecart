@@ -1,11 +1,12 @@
 export type HouseholdRole = 'owner' | 'member';
 
+/** invite_code is deliberately absent: only owners can read it (via get_household_invite_code). */
 export type Household = {
   id: string;
   name: string;
-  invite_code: string;
   created_by: string;
   created_at: string;
+  timezone: string;
 };
 
 export type HouseholdMember = {
@@ -28,8 +29,35 @@ export type ListItem = {
   list_id: string;
   name: string;
   qty: string;
+  quantity: number;
+  unit: string;
+  category_id: string | null;
   checked: boolean;
   added_by: string | null;
+  purchased_by: string | null;
+  purchased_at: string | null;
   created_at: string;
   updated_at: string;
+};
+
+export type Profile = { id: string; display_name: string };
+
+export type ReminderRow = {
+  id: string;
+  household_id: string;
+  list_id: string;
+  product_name: string;
+  quantity: number;
+  unit: string;
+  category_id: string | null;
+  frequency: 'weekly' | 'biweekly' | 'monthly' | 'quarterly' | 'custom';
+  interval_days: number | null;
+  start_date: string;
+  day_of_week: number | null;
+  day_of_month: number | null;
+  time_of_day: string;
+  enabled: boolean;
+  next_run: string | null;
+  last_run: string | null;
+  created_by: string | null;
 };

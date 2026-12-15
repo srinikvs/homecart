@@ -1,18 +1,8 @@
-import { Link, Redirect, Stack } from 'expo-router';
+import { Link, Stack } from 'expo-router';
 import { StyleSheet, Text, View } from 'react-native';
 
-import { SIGN_IN_ROUTE } from '@/lib/authGuard';
-import { useAuth } from '@/contexts/AuthContext';
-
+// Unknown URLs show this screen for everyone, signed in or not (KAN-48).
 export default function NotFoundScreen() {
-  const { session, loading } = useAuth();
-
-  // Signed-out deep links (e.g. /home, /settings) land here when no such route
-  // exists; send them to sign-in instead of showing a dead end.
-  if (!loading && !session) {
-    return <Redirect href={SIGN_IN_ROUTE} />;
-  }
-
   return (
     <>
       <Stack.Screen options={{ title: 'Page not found', headerShown: true }} />

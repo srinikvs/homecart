@@ -1,14 +1,22 @@
 import { Stack, useRouter, useSegments } from 'expo-router';
-import { useEffect } from 'react';
-import { ActivityIndicator, View } from 'react-native';
+import { useEffect, useSyncExternalStore } from 'react';
+import { ActivityIndicator, Platform, View } from 'react-native';
 
 import { AuthProvider, useAuth } from '@/contexts/AuthContext';
 import { getAuthRedirect } from '@/lib/authGuard';
+import { getDocumentTitle } from '@/lib/documentTitle';
+import { getDynamicTitle, subscribeDynamicTitle } from '@/lib/titleStore';
 
 function RootNavigator() {
   const { session, loading } = useAuth();
   const segments = useSegments();
   const router = useRouter();
+  const dynamicTitle = useSyncExternalStore(subscribeDynamicTitle, getDynamicTitle, () => null);
+  const title = getDocumentTitle(segments, dynamicTitle);
+
+  useEffect(() => {
+    if (Platform.OS === 'web' && typeof document !== 'undefined') document.title = title;
+  }, [title]);
 
   useEffect(() => {
     if (loading) return;

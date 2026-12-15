@@ -11,7 +11,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   icon: './assets/icon.png',
   userInterfaceStyle: 'light',
   scheme: 'homecart',
-  plugins: ['expo-router'],
+  plugins: ['expo-router', 'expo-notifications'],
   ios: {
     supportsTablet: true,
     bundleIdentifier: 'com.srinikvs.homecart',
