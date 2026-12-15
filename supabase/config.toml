@@ -10,3 +10,8 @@ enabled = true
 # itself rejects any request whose bearer token does not match the secret.
 [functions.process-reminders]
 verify_jwt = false
+
+# MCP server (KAN-57). The function validates the bearer token itself with auth.getUser() so it
+# can return MCP-shaped 401s (with WWW-Authenticate) before any tool runs.
+[functions.mcp]
+verify_jwt = false
