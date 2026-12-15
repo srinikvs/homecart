@@ -41,7 +41,7 @@ Do **not** commit `.env` files or secrets.
 ## Supabase setup
 
 1. Create Supabase project(s) for dev and prod.
-2. Enable **Email** provider under Authentication ? Providers.
+2. Enable **Email** provider under Authentication → Providers.
 3. Apply migrations:
 
    ```bash
@@ -55,12 +55,12 @@ Do **not** commit `.env` files or secrets.
 
 ### Data model
 
-- `households` ? name, unique `invite_code`, creator
-- `household_members` ? `owner` / `member` roles
-- `lists` ? per household
-- `list_items` ? `name`, `qty`, `checked`, `added_by`, timestamps
+- `households` — name, unique `invite_code`, creator
+- `household_members` — `owner` / `member` roles
+- `lists` — per household
+- `list_items` — `name`, `qty`, `checked`, `added_by`, timestamps
 
-Members join via `join_household_by_invite(code)` RPC. RLS restricts all reads/writes to the user?s household. The creator becomes the `owner` (admin) member via a trigger; `created_by` defaults to `auth.uid()`.
+Members join via `join_household_by_invite(code)` RPC. RLS restricts all reads/writes to the user’s household. The creator becomes the `owner` (admin) member via a trigger; `created_by` defaults to `auth.uid()`.
 
 Migration `20251214120000_household_create_rls.sql` fixes household creation (KAN-43 D1). Apply it to **dev only** (`supabase link --project-ref omguciptbhaiaawmgtyo && supabase db push`) and verify with `supabase/tests/household_rls.sql`.
 
@@ -70,8 +70,8 @@ Migration `20251215120000_fix_household_members_rls_recursion.sql` fixes KAN-50 
 
 Migrations (apply to **dev only**, in order, through `homecart-migrate-dev`; never prod):
 
-1. `20251216120000_fixpack3.sql` ? household `timezone`; owner-only invite code (column hidden from members, read via `get_household_invite_code` / `regenerate_household_invite_code`); owner-only household update/delete and member removal; `profiles` (display names); preloaded `categories`; `list_items` `quantity`/`unit`/`category_id`/`purchased_by`/`purchased_at`; pending-unique index plus `add_list_item` and `set_item_purchased` RPCs (merge on add, merge on restore); purchase audit trigger; `reminders`, `push_tokens` (+ `register_push_token`) and `notification_preferences`.
-2. `20251216120100_reminders_cron.sql` ? pg_cron job calling the `process-reminders` Edge Function every 5 minutes. Needs Vault secrets `project_url` and `reminders_cron_secret` (same value as the function secret `CRON_SECRET`); none are stored in the repo.
+1. `20251216120000_fixpack3.sql` — household `timezone`; owner-only invite code (column hidden from members, read via `get_household_invite_code` / `regenerate_household_invite_code`); owner-only household update/delete and member removal; `profiles` (display names); preloaded `categories`; `list_items` `quantity`/`unit`/`category_id`/`purchased_by`/`purchased_at`; pending-unique index plus `add_list_item` and `set_item_purchased` RPCs (merge on add, merge on restore); purchase audit trigger; `reminders`, `push_tokens` (+ `register_push_token`) and `notification_preferences`.
+2. `20251216120100_reminders_cron.sql` — pg_cron job calling the `process-reminders` Edge Function every 5 minutes. Needs Vault secrets `project_url` and `reminders_cron_secret` (same value as the function secret `CRON_SECRET`); none are stored in the repo.
 
 Then run `supabase/tests/household_rls.sql` and `supabase/tests/fixpack3_rls.sql` (both roll back) and deploy the functions in `supabase/functions/`: `process-reminders` (cron secret auth) and `notify` (user JWT; push on item added / purchased).
 
@@ -155,7 +155,7 @@ npm install
 npx expo start
 ```
 
-Scan the QR code with Expo Go. Use the same Wi?Fi network as your machine.
+Scan the QR code with Expo Go. Use the same Wi‑Fi network as your machine.
 
 ## Scripts
 
@@ -177,9 +177,9 @@ EXPO_TOKEN=*** scripts/ci-build.sh --eas-local --platform android
 
 See `eas.json`:
 
-- **development** ? dev client, internal distribution, simulator iOS / APK Android
-- **preview** ? internal APK (Android), internal iOS
-- **production** ? store builds with auto-increment
+- **development** — dev client, internal distribution, simulator iOS / APK Android
+- **preview** — internal APK (Android), internal iOS
+- **production** — store builds with auto-increment
 
 Update `extra.eas.projectId` in `app.config.ts` after linking the Expo project (`eas init`).
 

@@ -15,7 +15,7 @@ create or replace function public.checkout_list(
 returns setof public.list_items
 language plpgsql
 set search_path = public
-as $
+as $$
 declare
   r public.list_items;
   purchased public.list_items;
@@ -33,7 +33,7 @@ begin
   end loop;
   return;
 end;
-$;
+$$;
 
 revoke execute on function public.checkout_list(uuid, uuid[]) from public, anon;
 grant execute on function public.checkout_list(uuid, uuid[]) to authenticated;
