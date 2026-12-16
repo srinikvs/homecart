@@ -7,36 +7,74 @@ UI only. No changes under `supabase/` (migrations, tests, functions). Nothing wa
 ## Summary
 
 - Sign in / sign up with email, Google and Apple; create-or-join household onboarding; invite links.
-- Five tabs: Home (new), Shopping, Reminders, History, Family & Settings.
+- Five tabs: Home, Shopping, Reminders, History, Family & Settings.
 - Add product sheet with suggestions and an optional reminder.
 - Design tokens and a component kit; loading, empty, offline and error states.
 - Firebase config wiring, iOS push entitlement, preview app variant, SYSTEM_ALERT_WINDOW removed.
+- Fix 1 (dev QA, Jira comments 10301 and 10302): working email links and password reset, live reminders, suggestion frequency, secure session storage.
 
-## Navigation changes
+Dev QA of the first build was **FAIL**. The blocking AC9 item (Google and Apple providers off in dev Supabase Auth) is a dev configuration step and is **not** fixed by this PR.
 
-- New: `onboarding`, `join`, `auth-callback`, `(app)/home`, `(app)/family`.
+## Navigation
+
+- Routes: `onboarding`, `join`, `auth-callback`, `update-password` (new in fix 1), `(app)/home`, `(app)/family`.
 - Shopping keeps the `lists` route. `/settings` and `/household` redirect to Family & Settings and are hidden from the tab bar.
-- After sign-in the app opens Home, or onboarding without a household.
+- After sign-in the app opens Home, or onboarding without a household. After a reset link it stays on `update-password` until a password is saved or the user signs out.
 
 ## Before merging
 
-- **Nothing here has been run on a device, simulator or browser.** `.tsx` screens are typechecked, linted, bundled and source-inspected only. The planned local web smoke test did not run (the server command was not approved).
-- Three superseded files are no longer imported and should be deleted (deletion was not approved during this run): `components/AdminSettings.tsx`, `components/ItemForm.tsx`, `components/Chip.tsx`.
-- The Expo versioned docs could not be fetched in this run; APIs were checked against the installed packages' type definitions.
+- **Nothing here has been run on a device, simulator or browser by the author.** Logic is unit tested; `.tsx` screens are typechecked, linted, bundled and source-inspected only.
+- **Three unused files are still in the tree:** `components/AdminSettings.tsx`, `components/ItemForm.tsx`, `components/Chip.tsx`. Deletion was blocked by the run's permissions (`rm` denied, a Python delete needed approval). Nothing imports them (tested). Remove with `git rm components/AdminSettings.tsx components/ItemForm.tsx components/Chip.tsx`, then drop the `AdminSettings` filter in `__tests__/kan59Source.test.mjs`.
+- The Expo versioned docs were not fetched; APIs were checked against the installed packages.
+
+## Fix 1
+
+| # | Item | Status |
+| --- | --- | --- |
+| 1 | PKCE email links (F2) | Done in code |
+| 2 | Live reminders (F4) | Done client-side (refresh, not push) |
+| 3 | Suggestion frequency (F5) | Done |
+| 4 | Remove unused files (F6) | **Not done** (see above) |
+| 5 | Secure session storage (F3) | Done in code |
+| 6 | This description | Done |
+
+### 1. Email links and password reset
+
+- Sign-up sends `emailRedirectTo` and reset sends `redirectTo`. Web: `<current origin>/auth-callback`. Native: the app link `homecart://auth-callback`, because a PKCE code can only be exchanged where the request started. `EXPO_PUBLIC_WEB_URL` (then the dev site) is used only on web without an origin.
+- `auth-callback` reads the code or error, exchanges it, shows a spinner, and on failure a plain message with a link to Sign in. A code is exchanged once even when the Google flow and the screen both receive it; the Google web popup leaves the code to the opening tab.
+- A recovery link (reported by supabase-js as `redirectType: 'recovery'`) opens "Set a new password" (new and confirm, at least 6 characters, `updateUser`). The unfinished state survives a reload.
+
+### 2. Reminders update live
+
+- Home and Reminders re-read every 20 seconds while focused and in the foreground, on web window focus and on reconnect (app resume already reloaded). The same refresh re-checks household membership. The Realtime subscription stays.
+- For true push, a migration would need: `alter publication supabase_realtime add table public.reminders;` (plus `alter table public.reminders replica identity full;` if DELETE payloads are needed). Apply on **dev only** through `homecart-migrate-dev` after approval.
+
+### 3. Suggestion frequency
+
+Picking a suggestion fills name, category and the usual frequency: weekly for vegetables, milk, eggs, bread; every 3 months for toothbrush and tongue cleaner; monthly for the other common items. Past items with a matching name get the same; others are unchanged. "Set a reminder" stays off until the user turns it on.
+
+### 5. Secure session storage
+
+- iOS and Android use `expo-secure-store`, split into chunks under the 2048-byte limit; web keeps AsyncStorage.
+- A session left in AsyncStorage by an earlier build is moved on first read and deleted.
+- Store errors read as signed out.
+- The config plugin is in `app.config.ts` with the Face ID text disabled. A new native build is needed.
 
 ## Acceptance criteria
 
+"QA pass" means dev QA passed it on the first build; the rest is the author's assessment.
+
 | AC | Status | Notes |
 | --- | --- | --- |
-| 1 Build | Partly | Tests pass; the APK needs `homecart-build`. |
-| 2 Dev backend only | Partly | The repo names only the dev ref; the URL comes from build env. Inspect the APK. |
-| 3 No secrets in bundle | Partly | Only `EXPO_PUBLIC_` URL and anon key are read. Inspect the APK/IPA. |
+| 1 Build | Partly | Tests and exports pass; the APK needs `homecart-build`. |
+| 2 Dev backend only | QA pass | |
+| 3 No secrets in bundle | QA pass | |
 | 4 Android Firebase config | Partly | Wired; needs the injected file and a build. |
-| 5 Config not in repo | Done | Both files are git-ignored. |
+| 5 Config not in repo | QA pass | |
 | 6 iOS push setup | Partly | Plugin adds `aps-environment`; APNs key and delivery are ITE/device. |
 | 7 Token registration | Partly | Client calls `register_push_token`; needs a phone. |
 | 8 Push delivery | Not doable in code | Needs a build, a device and the dev backend. |
-| 9 Auth providers | Partly | UI and flows are in; providers must be enabled on dev. |
+| 9 Auth providers | **Blocked (QA fail)** | Providers must be enabled on dev Supabase. |
 | 10 Create household | Done in code | Verify on dev. |
 | 11 Join household | Done in code | Verify on dev. |
 | 12 Home data | Done in code | |
@@ -51,19 +89,19 @@ UI only. No changes under `supabase/` (migrations, tests, functions). Nothing wa
 | 21 Invites and roles | Done in code | `can()` in the UI; RLS/RPC still enforce. |
 | 22 Notification preferences | Done in code | |
 | 23 Household isolation | Backend unchanged | Not re-verified here. |
-| 24 Anonymous blocked | Backend unchanged | Not re-verified here. |
-| 25 MVP scope | Done | The bundle contains Ionicons glyph names such as `barcode-outline`; there is no such screen, label or route. |
-| 26 Five tabs | Done | Rendering needs a device. |
-| 27 Design tokens | Done | |
+| 24 Anonymous blocked | QA pass | |
+| 25 MVP scope | QA pass | |
+| 26 Five tabs | QA pass | |
+| 27 Design tokens | QA pass | |
 | 28 States | Done in source | Visual check needs a device. |
-| 29 Signed-out routes | Done in code | Guard is unit tested; not checked in a browser. |
-| 30 Realtime | Done in code | Needs two clients on dev. See the limitations. |
+| 29 Signed-out routes | Done in code | Guard is unit tested, including the new routes. |
+| 30 Realtime | Done in code | Needs two clients on dev. Reminders refresh every 20 s. |
 | 31 Build config | Done in config | Confirm on the preview APK. |
-| 32 Prod untouched | Done | Nothing deployed or migrated. |
+| 32 Prod untouched | QA pass | Fix 1 deploys and migrates nothing. |
 
-## Review fixes
+## Review fixes (first build)
 
-1. MVP is shopping list and reminders only: no inventory, low-stock, budget or store-management UI.
+1. MVP is shopping list and reminders only.
 2. Loading, empty, offline and error states on the tabs, Add product, sign in and onboarding.
 3. Google / Apple sign-in and create-or-join onboarding before the tabs.
 4. Locked tokens in `lib/theme.ts` and a kit in `components/ui/`.
@@ -76,35 +114,37 @@ Google and Apple plus email (Apple on iPhone only); light mode only; no item not
 ## Build config
 
 - `extra.appVariant` follows `APP_VARIANT` (development, preview, production); unset means development.
-- SYSTEM_ALERT_WINDOW is in `android.blockedPermissions` unless `APP_VARIANT=development`, where the React Native error overlay uses it. No added dependency is known to need it.
-
-## Known limitations
-
-- Only `list_items` is in the Realtime publication. Reminder changes and member removal show on the next tab focus or app resume. Adding the tables needs a migration (out of scope).
-- Password reset cannot be completed in the app: no screen handles the emailed link. This is already true on main.
-- Session tokens stay in AsyncStorage. Spec section 9 prefers platform secure storage (to decide with ITE).
-- Picking a suggestion fills name and category, not a reminder frequency (the design table is not in the spec text).
-- Google sign-in needs a development or preview build, or web; Expo Go uses a different redirect URL.
+- SYSTEM_ALERT_WINDOW is in `android.blockedPermissions` unless `APP_VARIANT=development`.
 
 ## New dependencies
 
-`@expo/vector-icons`, `expo-apple-authentication`, `expo-clipboard`, `expo-crypto`, `expo-font`, `expo-network`, `expo-web-browser`; dev: `@types/node` (22.x). React and react-dom stay at 19.3.0.
+`@expo/vector-icons`, `expo-apple-authentication`, `expo-clipboard`, `expo-crypto`, `expo-font`, `expo-network`, `expo-web-browser`, `expo-secure-store` (fix 1); dev: `@types/node` (22.x). React and react-dom stay at 19.3.0.
 
 ## Results
 
 | Command | Result |
 | --- | --- |
 | `npm ci` | succeeded; 3 moderate audit findings |
-| `npm test` | 219 passed, 0 failed |
+| `npm test` | 250 passed, 0 failed (219 earlier, 31 new) |
 | `npm run typecheck` | exit 0 |
 | `npm run lint` | exit 0, no warnings |
-| `npx expo export --platform android` | bundled |
-| `npx expo export --platform web` | bundled |
+| `npx expo export --platform android` | exit 0 |
+| `npx expo export --platform web` | exit 0 |
+
+## Known limitations
+
+- Only `list_items` is in the Realtime publication. Reminder changes and member removal appear on Home and Reminders within about 20 seconds; other screens update on focus or resume.
+- An email link opened on a different device or browser from the request cannot sign in. A sign-up is still confirmed and the user can sign in; a password reset must be requested again from that device.
+- Native email links need an installed development or preview build (Expo Go uses a different URL) and do nothing on a computer.
+- On iOS the Keychain can keep a session after the app is reinstalled.
+- Google sign-in needs a development or preview build, or web.
 
 ## Notes for ITE
 
-- Set `GOOGLE_SERVICES_JSON` in `homecart-build` to the absolute path of the Jenkins secret file. A git-ignored copy inside the repo may be left out of the EAS upload.
-- Enable the Google and Apple providers on dev Supabase. Allow redirects `homecart://auth-callback` and `https://homecart-dev.pages.dev/auth-callback`.
+- **Dev Supabase Auth redirect allow-list:** add `https://homecart-dev.pages.dev/auth-callback` (sign-up and reset on web) and `homecart://auth-callback` (native and OAuth). `homecart://reset-password` is no longer sent. Without these, Supabase sends the link to the Site URL and it will not complete.
+- Re-test on dev: sign-up confirmation, password reset, and Google sign-in once enabled.
+- Enable the Google and Apple providers on dev Supabase.
+- Set `GOOGLE_SERVICES_JSON` in `homecart-build` to the absolute path of the Jenkins secret file.
 - Apple: enable the Sign in with Apple capability on the app ID and add `com.srinikvs.homecart` as a client ID.
 - Add the APNs key in EAS credentials.
-- The client now uses the PKCE auth flow; re-check email confirmation and reset links on dev.
+- Optional: the reminders publication change above, dev only, after approval.

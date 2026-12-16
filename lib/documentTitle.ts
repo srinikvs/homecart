@@ -11,6 +11,7 @@ const TITLES: Readonly<Record<string, string>> = {
   onboarding: 'Set up your household',
   join: 'Join a household',
   'auth-callback': 'Signing in',
+  'update-password': 'Set a new password',
   '(app)/home': 'Home',
   '(app)/lists': 'Shopping',
   '(app)/reminders': 'Reminders',

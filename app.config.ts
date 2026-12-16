@@ -32,7 +32,15 @@ export default ({ config, projectRoot }: ConfigContext): ExpoConfig => {
     icon: './assets/icon.png',
     userInterfaceStyle: 'light',
     scheme: 'homecart',
-    plugins: ['expo-router', 'expo-notifications', 'expo-web-browser', 'expo-font', 'expo-apple-authentication'],
+    plugins: [
+      'expo-router',
+      'expo-notifications',
+      'expo-web-browser',
+      'expo-font',
+      'expo-apple-authentication',
+      // No biometric prompt is used, so no Face ID usage text is declared.
+      ['expo-secure-store', { faceIDPermission: false }],
+    ],
     ios: {
       supportsTablet: true,
       bundleIdentifier: 'com.srinikvs.homecart',

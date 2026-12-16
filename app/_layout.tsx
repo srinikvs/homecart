@@ -11,7 +11,7 @@ import { colors } from '@/lib/theme';
 import { getDynamicTitle, subscribeDynamicTitle } from '@/lib/titleStore';
 
 function RootNavigator() {
-  const { session, loading } = useAuth();
+  const { session, loading, recovery } = useAuth();
   const { status } = useHousehold();
   const segments = useSegments();
   const router = useRouter();
@@ -25,9 +25,9 @@ function RootNavigator() {
   useEffect(() => {
     if (loading) return;
 
-    const target = getAuthRedirect({ hasSession: Boolean(session), loading, segments, membership: status });
+    const target = getAuthRedirect({ hasSession: Boolean(session), loading, segments, membership: status, recovery });
     if (target) router.replace(target);
-  }, [session, loading, status, segments, router]);
+  }, [session, loading, status, segments, router, recovery]);
 
   if (loading) {
     return (
@@ -44,6 +44,7 @@ function RootNavigator() {
       <Stack.Screen name="onboarding" />
       <Stack.Screen name="join" />
       <Stack.Screen name="auth-callback" />
+      <Stack.Screen name="update-password" />
       <Stack.Screen name="(app)" />
     </Stack>
   );

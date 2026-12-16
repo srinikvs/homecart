@@ -10,6 +10,7 @@ import { EmptyState } from '@/components/ui/EmptyState';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { useHousehold } from '@/contexts/HouseholdContext';
 import { useNetwork } from '@/contexts/NetworkContext';
+import { useLiveRefresh } from '@/hooks/useLiveRefresh';
 import { useScreenData } from '@/hooks/useScreenData';
 import { useTableChanges } from '@/hooks/useTableChanges';
 import { fetchPendingSummary } from '@/lib/data';
@@ -44,6 +45,12 @@ export default function HomeScreen() {
   const changed = useCallback(() => void reload(), [reload]);
   useTableChanges('list_items', changed);
   useTableChanges('reminders', changed);
+  // Also re-checks membership: household_members may not be published either.
+  const poll = useCallback(() => {
+    void reload();
+    void refresh();
+  }, [reload, refresh]);
+  useLiveRefresh(poll);
 
   const retry = () => void (householdId ? reload() : refresh());
   const upcoming = splitUpcoming(data?.reminders ?? []);

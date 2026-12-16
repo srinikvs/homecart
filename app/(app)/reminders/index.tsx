@@ -10,6 +10,7 @@ import { ConfirmSheet } from '@/components/ui/Sheet';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { useHousehold } from '@/contexts/HouseholdContext';
 import { useNetwork } from '@/contexts/NetworkContext';
+import { useLiveRefresh } from '@/hooks/useLiveRefresh';
 import { useScreenData } from '@/hooks/useScreenData';
 import { useTableChanges } from '@/hooks/useTableChanges';
 import { messageOf } from '@/lib/items';
@@ -34,6 +35,12 @@ export default function RemindersScreen() {
   const { data, error, reload } = useScreenData(householdId ? fetcher : null, 'Could not load reminders');
   const changed = useCallback(() => void reload(), [reload]);
   useTableChanges('reminders', changed);
+  // Also re-checks membership: household_members may not be published either.
+  const poll = useCallback(() => {
+    void reload();
+    void refresh();
+  }, [reload, refresh]);
+  useLiveRefresh(poll);
 
   useFocusEffect(
     useCallback(() => {

@@ -26,7 +26,8 @@ export default function ResetPasswordScreen() {
     setSubmitting(true);
     try {
       await resetPassword(email);
-      setMessage('Check your email for a reset link.');
+      const where = Platform.OS === 'web' ? 'browser' : 'app, on this phone';
+      setMessage(`Check your email for a reset link. Open it in this ${where}.`);
     } catch (e) {
       reportError(e);
       setError(userMessage(e, 'Failed to send reset email'));

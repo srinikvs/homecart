@@ -6,10 +6,11 @@ import { useHousehold } from '@/contexts/HouseholdContext';
 import { colors } from '@/lib/theme';
 
 export default function Index() {
-  const { session, loading } = useAuth();
+  const { session, loading, recovery } = useAuth();
   const { status } = useHousehold();
 
   if (!loading && !session) return <Redirect href="/(auth)/sign-in" />;
+  if (!loading && recovery) return <Redirect href="/update-password" />;
 
   if (loading || status === 'loading') {
     return (

@@ -14,11 +14,16 @@ function params(part: string): [string, string][] {
     });
 }
 
-/** Reads the provider redirect (query for PKCE, fragment for implicit flow). */
-export function parseAuthCallback(url: string): AuthCallback {
+/** Query and fragment parameters of a redirect URL. */
+export function callbackParams(url: string): Map<string, string> {
   const [beforeHash, hash = ''] = url.split('#');
   const query = beforeHash.split('?')[1] ?? '';
-  const all = new Map([...params(query), ...params(hash)]);
+  return new Map([...params(query), ...params(hash)]);
+}
+
+/** Reads the provider redirect (query for PKCE, fragment for implicit flow). */
+export function parseAuthCallback(url: string): AuthCallback {
+  const all = callbackParams(url);
   const error = all.get('error');
   if (error) return error === 'access_denied' ? { kind: 'cancelled' } : { kind: 'error' };
   const code = all.get('code');

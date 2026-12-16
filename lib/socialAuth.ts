@@ -3,13 +3,20 @@ import * as Crypto from 'expo-crypto';
 import * as Linking from 'expo-linking';
 import * as WebBrowser from 'expo-web-browser';
 
+import { createCodeExchanger } from '@/lib/authCallback';
 import { UserError } from '@/lib/errorText';
 import { displayNameUpdate } from '@/lib/members';
 import { parseAuthCallback } from '@/lib/oauth';
 import { supabase } from '@/lib/supabase';
 
 // Web only: closes the sign-in popup and hands the result back to the opening tab.
-WebBrowser.maybeCompleteAuthSession();
+const popup = WebBrowser.maybeCompleteAuthSession();
+
+/** True in the sign-in popup, where the opening tab (not this one) must use the code. */
+export const isAuthPopup = popup.type === 'success';
+
+/** Shared with the auth-callback screen, which can receive the same redirect. */
+export const exchangeCodeOnce = createCodeExchanger((code) => supabase.auth.exchangeCodeForSession(code));
 
 const FAILED = 'Sign-in did not complete. Please try again.';
 
@@ -41,7 +48,7 @@ export async function signInWithGoogle(): Promise<void> {
   if (callback.kind === 'error') throw new UserError(FAILED);
   const session =
     callback.kind === 'code'
-      ? await supabase.auth.exchangeCodeForSession(callback.code)
+      ? await exchangeCodeOnce(callback.code)
       : await supabase.auth.setSession(callback);
   if (session.error) throw session.error;
 

@@ -25,7 +25,8 @@ The MVP is a shared shopping list plus reminders.
 | `app/(auth)/` | Sign in, sign up, password reset |
 | `app/onboarding.tsx` | Create or join a household (signed in, no household) |
 | `app/join.tsx` | Invite link target: `homecart://join?code=<code>` |
-| `app/auth-callback.tsx` | OAuth redirect target |
+| `app/auth-callback.tsx` | Target of confirmation and password reset emails, and of OAuth |
+| `app/update-password.tsx` | Set a new password after a reset link |
 | `app/(app)/home.tsx` | Home |
 | `app/(app)/lists/` | Shopping |
 | `app/(app)/reminders/` | Reminders |
@@ -39,6 +40,7 @@ The MVP is a shared shopping list plus reminders.
 Email and password work out of the box. Google and Apple must be enabled on the **dev** Supabase project (Authentication → Providers); client secrets live only in Supabase.
 
 - Add `homecart://auth-callback` and `https://homecart-dev.pages.dev/auth-callback` to the allowed redirect URLs.
+- Confirmation and password reset emails use the same two URLs: web returns to its own origin, native to the app. The PKCE link must be opened in the browser or app that requested it.
 - Google uses the Supabase OAuth redirect (PKCE).
 - Apple uses native Sign in with Apple, shown on iPhone only. It needs the capability on the app ID and `com.srinikvs.homecart` listed as a client ID in the Supabase Apple provider.
 
@@ -69,6 +71,7 @@ cp .env.example .env
 | --- | --- |
 | `EXPO_PUBLIC_SUPABASE_URL` | Project URL (`https://<ref>.supabase.co`) |
 | `EXPO_PUBLIC_SUPABASE_ANON_KEY` | Publishable / anon key (never commit real keys) |
+| `EXPO_PUBLIC_WEB_URL` | Optional. Web only: base URL for email links when there is no page origin (default: the dev site) |
 
 Use separate Supabase projects for **dev** and **prod**. For EAS builds, set the same variables in the [Expo dashboard](https://expo.dev) per build profile (`development`, `preview`, `production`) so each profile points at the matching Supabase project.
 
@@ -226,7 +229,7 @@ Update `extra.eas.projectId` in `app.config.ts` after linking the Expo project (
 2. Apply `supabase/migrations` to each project.
 3. Run `eas init` and set the real EAS `projectId` in `app.config.ts`.
 4. Configure `EXPO_TOKEN` in Jenkins for optional `--eas-local` builds.
-5. Configure password reset redirect URL in Supabase Auth (`homecart://reset-password`) if using deep links.
+5. Add the auth redirect URLs listed under [Auth providers](#auth-providers) to Supabase Auth.
 
 ## CI
 

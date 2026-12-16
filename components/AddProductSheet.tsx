@@ -19,7 +19,7 @@ import { OFFLINE_MESSAGE } from '@/lib/messages';
 import { buildReminderPayload, emptyReminderDraft, type ReminderDraft } from '@/lib/reminderForm';
 import { todayInZone } from '@/lib/reminderRows';
 import { saveReminder } from '@/lib/reminderStore';
-import { buildSuggestions, type Suggestion } from '@/lib/suggestions';
+import { applySuggestion, buildSuggestions, type Suggestion } from '@/lib/suggestions';
 import { colors, spacing, TOUCH_TARGET, typography } from '@/lib/theme';
 import type { ListItem } from '@/lib/types';
 
@@ -64,8 +64,7 @@ function AddProductForm({ listId, onClose, onAdded }: Props) {
   }, [householdId, reportError]);
 
   function pick(suggestion: Suggestion) {
-    const category = categories.find((c) => c.name === suggestion.category);
-    setDraft((d) => ({ ...d, productName: suggestion.name, categoryId: category?.id ?? d.categoryId }));
+    setDraft((d) => applySuggestion(d, suggestion, categories));
     setNameError(null);
   }
 
