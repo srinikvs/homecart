@@ -24,7 +24,6 @@ Dev QA of the first build was **FAIL**. The blocking AC9 item (Google and Apple 
 ## Before merging
 
 - **Nothing here has been run on a device, simulator or browser by the author.** Logic is unit tested; `.tsx` screens are typechecked, linted, bundled and source-inspected only.
-- **Three unused files are still in the tree:** `components/AdminSettings.tsx`, `components/ItemForm.tsx`, `components/Chip.tsx`. Deletion was blocked by the run's permissions (`rm` denied, a Python delete needed approval). Nothing imports them (tested). Remove with `git rm components/AdminSettings.tsx components/ItemForm.tsx components/Chip.tsx`, then drop the `AdminSettings` filter in `__tests__/kan59Source.test.mjs`.
 - The Expo versioned docs were not fetched; APIs were checked against the installed packages.
 
 ## Fix 1
@@ -34,7 +33,7 @@ Dev QA of the first build was **FAIL**. The blocking AC9 item (Google and Apple 
 | 1 | PKCE email links (F2) | Done in code |
 | 2 | Live reminders (F4) | Done client-side (refresh, not push) |
 | 3 | Suggestion frequency (F5) | Done |
-| 4 | Remove unused files (F6) | **Not done** (see above) |
+| 4 | Remove unused files (F6) | Done |
 | 5 | Secure session storage (F3) | Done in code |
 | 6 | This description | Done |
 
@@ -52,6 +51,10 @@ Dev QA of the first build was **FAIL**. The blocking AC9 item (Google and Apple 
 ### 3. Suggestion frequency
 
 Picking a suggestion fills name, category and the usual frequency: weekly for vegetables, milk, eggs, bread; every 3 months for toothbrush and tongue cleaner; monthly for the other common items. Past items with a matching name get the same; others are unchanged. "Set a reminder" stays off until the user turns it on.
+
+### 4. Remove unused files
+
+`components/AdminSettings.tsx`, `components/ItemForm.tsx` and `components/Chip.tsx` were removed and are imported nowhere.
 
 ### 5. Secure session storage
 

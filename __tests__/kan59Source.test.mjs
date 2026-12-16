@@ -53,8 +53,7 @@ test('AC21 Family & Settings gates owner controls with can()', () => {
 
 test('AC21 the invite code is read only by the owner card, through the RPC, and never logged', () => {
   const callers = uiFiles.filter((f) => f !== 'lib/household.ts' && /getInviteCode\b/.test(read(f)));
-  // components/AdminSettings.tsx is superseded and imported nowhere (its removal is pending).
-  assert.deepEqual(callers.filter((f) => f !== 'components/AdminSettings.tsx'), ['components/InviteCard.tsx']);
+  assert.deepEqual(callers, ['components/InviteCard.tsx']);
   assert.match(read('lib/household.ts'), /rpc\('get_household_invite_code'/);
   for (const f of uiFiles) {
     assert.doesNotMatch(read(f), /from\('households'\)[^;]*invite_code/, f);
