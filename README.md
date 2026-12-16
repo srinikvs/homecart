@@ -2,18 +2,54 @@
 
 KAN-43 MVP: a family-shared shopping list app for Android and iOS.
 
-**Stack:** React Native (Expo SDK 58), TypeScript, [expo-router](https://docs.expo.dev/router/introduction/), and [Supabase](https://supabase.com/) (email + password auth, Postgres, Realtime).
+**Stack:** React Native (Expo SDK 58), TypeScript, [expo-router](https://docs.expo.dev/router/introduction/), and [Supabase](https://supabase.com/) (email, Google and Apple auth, Postgres, Realtime).
 
-## Features (this PR)
+## Features (KAN-59 consumer UI)
 
-- Sign up, sign in, sign out, and password reset
-- Session persisted with AsyncStorage + Supabase auth
-- Households with invite codes and member roles
-- Shared shopping lists and items (add, check, delete)
-- Realtime updates on list items via Supabase Realtime
+The MVP is a shared shopping list plus reminders.
+
+- Sign up and sign in with email and password, Google, or Apple (iPhone)
+- Onboarding: create a household or join one with an invite code or invite link
+- Five tabs: Home, Shopping, Reminders, History, Family & Settings
+- Add product sheet with suggestions and an optional reminder
+- Loading, empty, offline and error states on every screen
+- Member roles; only the Admin sees the invite code or manages the household
 - SQL migrations with row-level security (RLS)
 - `eas.json` profiles: `development`, `preview` (internal APK), `production`
 - Jenkins-friendly `scripts/ci-build.sh` smoke pipeline
+
+## Navigation
+
+| Route | Screen |
+| --- | --- |
+| `app/(auth)/` | Sign in, sign up, password reset |
+| `app/onboarding.tsx` | Create or join a household (signed in, no household) |
+| `app/join.tsx` | Invite link target: `homecart://join?code=<code>` |
+| `app/auth-callback.tsx` | OAuth redirect target |
+| `app/(app)/home.tsx` | Home |
+| `app/(app)/lists/` | Shopping |
+| `app/(app)/reminders/` | Reminders |
+| `app/(app)/history.tsx` | History |
+| `app/(app)/family.tsx` | Family & Settings |
+
+`lib/authGuard.ts` decides between sign in, onboarding and the tabs. The old `/settings` and `/household` URLs redirect to Family & Settings.
+
+## Auth providers
+
+Email and password work out of the box. Google and Apple must be enabled on the **dev** Supabase project (Authentication → Providers); client secrets live only in Supabase.
+
+- Add `homecart://auth-callback` and `https://homecart-dev.pages.dev/auth-callback` to the allowed redirect URLs.
+- Google uses the Supabase OAuth redirect (PKCE).
+- Apple uses native Sign in with Apple, shown on iPhone only. It needs the capability on the app ID and `com.srinikvs.homecart` listed as a client ID in the Supabase Apple provider.
+
+## Design system
+
+`lib/theme.ts` holds the colors, type scale, spacing, radius and touch target; screens use these tokens and no hard-coded colors (checked by `npm test`). The component kit is in `components/ui/`. Light mode only.
+
+## Push configuration
+
+- **Android:** `google-services.json` for `com.srinikvs.homecart` is not committed. `homecart-build` injects it from a Jenkins secret. Set `GOOGLE_SERVICES_JSON` to the **absolute path** of that file (preferred), or place it at the repo root. EAS leaves git-ignored files out of the build upload, so a copy at the root may not reach the build. `app.config.ts` sets `android.googleServicesFile` only when the file exists.
+- **iOS:** the `expo-notifications` plugin adds the `aps-environment` entitlement. The APNs key belongs in EAS credentials.
 
 ## Prerequisites
 
@@ -163,7 +199,8 @@ Scan the QR code with Expo Go. Use the same Wi‑Fi network as your machine.
 | --- | --- |
 | `npm run typecheck` | TypeScript |
 | `npm run lint` | ESLint (expo config) |
-| `npm test` | Node smoke tests |
+| `npm test` | Node tests: logic, routing, role gating, source and config checks (no `.tsx` rendering) |
+| `npx expo export --platform android` / `web` | Check that both platforms bundle |
 | `npm start` | Expo dev server |
 | `scripts/ci-build.sh` | CI smoke: `npm ci`, typecheck, lint, test, `expo export` |
 

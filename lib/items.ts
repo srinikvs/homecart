@@ -1,3 +1,4 @@
+import { UserError, userMessage } from '@/lib/errorText';
 import { supabase } from '@/lib/supabase';
 import type { ListItem, Profile } from '@/lib/types';
 
@@ -32,8 +33,10 @@ export async function setPurchased(itemId: string, purchased: boolean): Promise<
 export async function updateItem(
   itemId: string,
   patch: { name: string; quantity: number; unit: string; categoryId: string | null },
+  /** The quantity the person was looking at, so a concurrent merge is never overwritten. */
+  expectedQuantity: number,
 ): Promise<void> {
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from('list_items')
     .update({
       name: patch.name,
@@ -42,8 +45,11 @@ export async function updateItem(
       unit: patch.unit,
       category_id: patch.categoryId,
     })
-    .eq('id', itemId);
+    .eq('id', itemId)
+    .eq('quantity', expectedQuantity)
+    .select('id');
   if (error) throw error;
+  if (!data?.length) throw new UserError('This item changed or was removed. Check the list and try again.');
 }
 
 export async function deleteItemRemote(itemId: string): Promise<{ error: { message: string } | null }> {
@@ -60,17 +66,8 @@ export async function fetchProfileNames(userIds: readonly string[]): Promise<Rec
   return Object.fromEntries((data ?? []).map((p: Profile) => [p.id, p.display_name]));
 }
 
-const UNIQUE_VIOLATION = '23505';
-
-/** Readable message from an Error or a PostgREST error object. */
-export function messageOf(e: unknown, fallback: string): string {
-  if (e && typeof e === 'object') {
-    const { message, code } = e as { message?: unknown; code?: unknown };
-    if (code === UNIQUE_VIOLATION) return 'An identical pending item already exists on this list.';
-    if (typeof message === 'string' && message) return message;
-  }
-  return fallback;
-}
+/** Plain-words message for a failed item or reminder call. */
+export const messageOf = userMessage;
 
 export function personLabel(id: string | null, names: Record<string, string>, fallback = 'Reminder'): string {
   return id ? (names[id] ?? 'A member') : fallback;

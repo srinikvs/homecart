@@ -15,15 +15,17 @@ export function deviceTimeZone(): string {
 }
 
 export async function getMyMembership(): Promise<Membership | null> {
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) return null;
+  // The stored session, not getUser(): a failed network call must never read as "no household".
+  const { data: auth, error: authError } = await supabase.auth.getSession();
+  if (authError) throw authError;
+  const user = auth.session?.user;
+  if (!user) throw new Error('Not signed in');
 
-  const { data: membership, error: memberError } = await supabase
+  const { data: membership,error: memberError } = await supabase
     .from('household_members')
     .select('household_id, role')
     .eq('user_id', user.id)
+    .order('joined_at', { ascending: true })
     .limit(1)
     .maybeSingle();
 

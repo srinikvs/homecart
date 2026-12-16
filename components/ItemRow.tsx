@@ -1,55 +1,70 @@
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { IconButton, Stepper } from '@/components/ui/Stepper';
 import { formatQuantity } from '@/lib/itemMerge';
-import { colors, TOUCH_TARGET } from '@/lib/theme';
+import { colors, radius, spacing, TOUCH_TARGET, typography } from '@/lib/theme';
 import type { ListItem } from '@/lib/types';
 
 type Props = {
   item: ListItem;
+  category: string;
   addedBy: string;
   purchasedBy: string;
   purchasedWhen: string;
   canEdit: boolean;
+  /** Writes are blocked while offline or while this row is saving. */
+  disabled: boolean;
   onToggle: () => void;
+  onStep: (delta: 1 | -1) => void;
   onEdit: () => void;
   onDelete: () => void;
 };
 
-/** One list item. Purchased rows are visually distinct: green tint, check mark, struck through. */
-export function ItemRow({ item, addedBy, purchasedBy, purchasedWhen, canEdit, onToggle, onEdit, onDelete }: Props) {
+/** One list item. Purchased rows are visually distinct: green tint, muted and struck through. */
+export function ItemRow(props: Props) {
+  const { item, category, canEdit, disabled } = props;
   const purchased = item.checked;
   return (
     <View style={[styles.row, purchased && styles.rowPurchased]} testID={`item-${item.id}`}>
       <Pressable
         accessibilityRole="checkbox"
-        accessibilityState={{ checked: purchased }}
+        accessibilityState={{ checked: purchased, disabled }}
         accessibilityLabel={purchased ? `Restore ${item.name}` : `Mark ${item.name} purchased`}
-        style={[styles.checkbox, purchased && styles.checkboxOn]}
-        onPress={onToggle}
+        disabled={disabled}
+        style={styles.checkbox}
+        onPress={props.onToggle}
       >
-        <Text style={[styles.checkMark, purchased && { color: colors.white }]}>{purchased ? '✓' : ''}</Text>
+        <Ionicons name={purchased ? 'checkbox' : 'square-outline'} size={28} color={colors.primary} />
       </Pressable>
-      <View style={{ flex: 1 }}>
+      <View style={styles.body}>
         <Text style={[styles.name, purchased && styles.namePurchased]}>{item.name}</Text>
-        <Text style={styles.qty}>{formatQuantity(item.quantity, item.unit)}</Text>
-        <Text style={styles.meta}>Added by {addedBy}</Text>
+        <Text style={styles.meta}>
+          {category} · {formatQuantity(item.quantity, item.unit)}
+        </Text>
+        <Text style={styles.meta}>Added by {props.addedBy}</Text>
         {purchased ? (
-          <Text style={[styles.meta, styles.metaPurchased]}>
-            Purchased by {purchasedBy}
-            {purchasedWhen ? ` · ${purchasedWhen}` : ''}
+          <Text style={styles.meta}>
+            Purchased by {props.purchasedBy}
+            {props.purchasedWhen ? ` · ${props.purchasedWhen}` : ''}
           </Text>
         ) : null}
+        {canEdit ? (
+          <View style={styles.actions}>
+            {purchased ? null : (
+              <Stepper value={String(item.quantity)} label={`${item.name} quantity`} disabled={disabled} onStep={props.onStep} />
+            )}
+            <IconButton icon="create-outline" label={`Edit ${item.name}`} disabled={disabled} onPress={props.onEdit} />
+            <IconButton
+              icon="trash-outline"
+              label={`Delete ${item.name}`}
+              color={colors.danger}
+              disabled={disabled}
+              onPress={props.onDelete}
+            />
+          </View>
+        ) : null}
       </View>
-      {canEdit ? (
-        <View style={styles.actions}>
-          <Pressable accessibilityRole="button" style={styles.action} onPress={onEdit}>
-            <Text style={styles.actionText}>Edit</Text>
-          </Pressable>
-          <Pressable accessibilityRole="button" style={styles.action} onPress={onDelete}>
-            <Text style={[styles.actionText, { color: colors.danger }]}>Delete</Text>
-          </Pressable>
-        </View>
-      ) : null}
     </View>
   );
 }
@@ -57,33 +72,18 @@ export function ItemRow({ item, addedBy, purchasedBy, purchasedWhen, canEdit, on
 const styles = StyleSheet.create({
   row: {
     flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    backgroundColor: colors.white,
-    borderRadius: 12,
-    padding: 10,
+    gap: spacing.sm,
+    backgroundColor: colors.background,
+    borderRadius: radius.card,
+    padding: spacing.sm,
     borderWidth: 1,
     borderColor: colors.border,
   },
-  rowPurchased: { backgroundColor: colors.purchasedBg, borderColor: colors.primary, opacity: 0.92 },
-  checkbox: {
-    width: TOUCH_TARGET,
-    height: TOUCH_TARGET,
-    borderRadius: 24,
-    borderWidth: 2,
-    borderColor: colors.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.white,
-  },
-  checkboxOn: { backgroundColor: colors.primary },
-  checkMark: { fontSize: 22, fontWeight: '700', color: colors.primary },
-  name: { fontSize: 17, fontWeight: '600', color: colors.text },
+  rowPurchased: { backgroundColor: colors.purchasedBg },
+  checkbox: { width: TOUCH_TARGET, height: TOUCH_TARGET, alignItems: 'center', justifyContent: 'center' },
+  body: { flex: 1 },
+  name: { ...typography.body, color: colors.text },
   namePurchased: { textDecorationLine: 'line-through', color: colors.purchasedText },
-  qty: { fontSize: 15, color: colors.text },
-  meta: { fontSize: 13, color: colors.textMuted },
-  metaPurchased: { color: colors.primary, fontWeight: '600' },
-  actions: { alignItems: 'flex-end' },
-  action: { minHeight: 40, minWidth: TOUCH_TARGET, justifyContent: 'center', alignItems: 'flex-end', paddingHorizontal: 4 },
-  actionText: { fontSize: 15, fontWeight: '600', color: colors.primary },
+  meta: { ...typography.caption, color: colors.textMuted },
+  actions: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', flexWrap: 'wrap', gap: spacing.xs },
 });

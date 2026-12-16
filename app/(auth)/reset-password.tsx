@@ -1,21 +1,19 @@
 import { useState } from 'react';
-import {
-  ActivityIndicator,
-  KeyboardAvoidingView,
-  Platform,
-  Pressable,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
+import { KeyboardAvoidingView, Platform, StyleSheet, Text, View } from 'react-native';
 
 import { AuthLink } from '@/components/AuthScreen';
 import { ErrorText } from '@/components/ErrorText';
+import { OfflineBanner } from '@/components/ui/Banner';
+import { Button } from '@/components/ui/Button';
+import { TextField } from '@/components/ui/TextField';
 import { useAuth } from '@/contexts/AuthContext';
+import { useNetwork } from '@/contexts/NetworkContext';
+import { userMessage } from '@/lib/errorText';
+import { colors, SCREEN_PADDING, spacing, typography } from '@/lib/theme';
 
 export default function ResetPasswordScreen() {
   const { resetPassword } = useAuth();
+  const { offline, reportError } = useNetwork();
   const [email, setEmail] = useState('');
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -24,47 +22,36 @@ export default function ResetPasswordScreen() {
   async function handleSubmit() {
     setError(null);
     setMessage(null);
+    if (!email.trim()) return setError('Enter your email address.');
     setSubmitting(true);
     try {
       await resetPassword(email);
       setMessage('Check your email for a reset link.');
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Failed to send reset email');
+      reportError(e);
+      setError(userMessage(e, 'Failed to send reset email'));
     } finally {
       setSubmitting(false);
     }
   }
 
   return (
-    <KeyboardAvoidingView
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      style={styles.container}
-    >
-      <View style={styles.card}>
+    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.screen}>
+      <OfflineBanner onRetry={() => setError(null)} />
+      <View style={styles.content}>
         <Text style={styles.title}>Reset password</Text>
         <Text style={styles.subtitle}>We will email you a link to choose a new password.</Text>
-        <TextInput
+        <TextField
+          label="Email"
           autoCapitalize="none"
           autoComplete="email"
           keyboardType="email-address"
-          placeholder="Email"
-          style={styles.input}
           value={email}
           onChangeText={setEmail}
         />
         {error ? <ErrorText>{error}</ErrorText> : null}
         {message ? <Text style={styles.success}>{message}</Text> : null}
-        <Pressable
-          disabled={submitting}
-          style={[styles.button, submitting && styles.buttonDisabled]}
-          onPress={handleSubmit}
-        >
-          {submitting ? (
-            <ActivityIndicator color="#fff" />
-          ) : (
-            <Text style={styles.buttonText}>Send reset link</Text>
-          )}
-        </Pressable>
+        <Button label="Send reset link" busy={submitting} disabled={offline} onPress={() => void handleSubmit()} />
         <AuthLink href="/(auth)/sign-in">Back to sign in</AuthLink>
       </View>
     </KeyboardAvoidingView>
@@ -72,25 +59,17 @@ export default function ResetPasswordScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, justifyContent: 'center', padding: 24, backgroundColor: '#f4f6f8' },
-  card: { backgroundColor: '#fff', borderRadius: 12, padding: 20, gap: 12 },
-  title: { fontSize: 24, fontWeight: '700' },
-  subtitle: { color: '#555' },
-  input: {
-    borderWidth: 1,
-    borderColor: '#d0d7de',
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    fontSize: 16,
+  screen: { flex: 1, backgroundColor: colors.background },
+  content: {
+    flex: 1,
+    justifyContent: 'center',
+    width: '100%',
+    maxWidth: 420,
+    alignSelf: 'center',
+    padding: SCREEN_PADDING,
+    gap: spacing.md,
   },
-  button: {
-    backgroundColor: '#0b6e4f',
-    borderRadius: 8,
-    paddingVertical: 12,
-    alignItems: 'center',
-  },
-  buttonDisabled: { opacity: 0.7 },
-  buttonText: { color: '#fff', fontWeight: '600', fontSize: 16 },
-  success: { color: '#027a48' },
+  title: { ...typography.display, color: colors.text },
+  subtitle: { ...typography.body, color: colors.textMuted },
+  success: { ...typography.caption, color: colors.primary },
 });

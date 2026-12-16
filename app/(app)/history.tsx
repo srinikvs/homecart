@@ -1,83 +1,122 @@
-import { useFocusEffect } from 'expo-router';
+import { useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { ActivityIndicator, FlatList, StyleSheet, Text, View } from 'react-native';
+import { SectionList, StyleSheet, Text, View } from 'react-native';
 
-import { ErrorText } from '@/components/ErrorText';
+import { ErrorBanner, OfflineBanner } from '@/components/ui/Banner';
+import { Button } from '@/components/ui/Button';
+import { EmptyState } from '@/components/ui/EmptyState';
+import { Skeleton } from '@/components/ui/Skeleton';
 import { useHousehold } from '@/contexts/HouseholdContext';
+import { useNetwork } from '@/contexts/NetworkContext';
+import { useScreenData } from '@/hooks/useScreenData';
 import { formatWhen } from '@/lib/format';
+import { groupHistory } from '@/lib/history';
 import { formatQuantity } from '@/lib/itemMerge';
-import { fetchProfileNames, messageOf, personLabel } from '@/lib/items';
+import { addItem, fetchProfileNames, messageOf, notifyItemEvent, personLabel } from '@/lib/items';
 import { supabase } from '@/lib/supabase';
-import { colors } from '@/lib/theme';
+import { colors, radius, SCREEN_PADDING, spacing, typography } from '@/lib/theme';
 import type { ListItem } from '@/lib/types';
 
 const HISTORY_LIMIT = 200;
 
-type HistoryRow = ListItem & { lists: { name: string } | null };
-
-/** AC17: previously purchased items - product, quantity, who bought it, and when. */
+/** Purchased items, newest first, grouped by date in the household time zone (AC20). */
 export default function HistoryScreen() {
-  const { household, loading: householdLoading } = useHousehold();
+  const router = useRouter();
+  const { household, error: householdError, refresh } = useHousehold();
+  const { offline, reportError } = useNetwork();
+  const householdId = household?.id ?? null;
   const timeZone = household?.timezone ?? 'UTC';
-  const [rows, setRows] = useState<HistoryRow[]>([]);
-  const [names, setNames] = useState<Record<string, string>>({});
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
 
-  const load = useCallback(async () => {
+  const fetcher = useCallback(async () => {
+    const { data, error } = await supabase
+      .from('list_items')
+      .select('*, lists!inner(household_id)')
+      .eq('lists.household_id', householdId as string)
+      .eq('checked', true)
+      .order('purchased_at', { ascending: false, nullsFirst: false })
+      .limit(HISTORY_LIMIT);
+    if (error) throw error;
+    const rows = (data ?? []) as ListItem[];
+    const names = await fetchProfileNames(rows.map((r) => r.purchased_by).filter((v): v is string => Boolean(v)));
+    return { rows, names };
+  }, [householdId]);
+  const { data, error, reload } = useScreenData(householdId ? fetcher : null, 'Could not load history');
+
+  async function addAgain(item: ListItem) {
+    setBusyId(item.id);
+    setNotice(null);
+    setActionError(null);
     try {
-      // RLS limits this to lists in the caller's household.
-      const { data, error: fetchError } = await supabase
-        .from('list_items')
-        .select('*, lists(name)')
-        .eq('checked', true)
-        .order('purchased_at', { ascending: false, nullsFirst: false })
-        .limit(HISTORY_LIMIT);
-      if (fetchError) throw fetchError;
-      const history = (data ?? []) as HistoryRow[];
-      setRows(history);
-      setNames(await fetchProfileNames(history.map((r) => r.purchased_by).filter((v): v is string => Boolean(v))));
-      setError(null);
+      const row = await addItem({
+        listId: item.list_id,
+        name: item.name,
+        quantity: Number(item.quantity),
+        unit: item.unit,
+        categoryId: item.category_id,
+      });
+      notifyItemEvent('item_added', row.id);
+      setNotice(`Added "${row.name}" to the list`);
     } catch (e) {
-      setError(messageOf(e, 'Failed to load history'));
+      reportError(e);
+      setActionError(messageOf(e, 'Could not add the item again'));
     } finally {
-      setLoading(false);
+      setBusyId(null);
     }
-  }, []);
-
-  useFocusEffect(
-    useCallback(() => {
-      void load();
-    }, [load]),
-  );
-
-  if (householdLoading || loading) {
-    return (
-      <View style={styles.centered}>
-        <ActivityIndicator size="large" color={colors.primary} />
-      </View>
-    );
   }
 
+  const retry = () => void (householdId ? reload() : refresh());
+  const sections = groupHistory(data?.rows ?? [], timeZone);
+
   return (
-    <View style={styles.container}>
-      {error ? <ErrorText style={styles.error}>{error}</ErrorText> : null}
-      <FlatList
-        data={rows}
+    <View style={styles.screen}>
+      <OfflineBanner onRetry={retry} />
+      <SectionList
+        sections={sections}
         keyExtractor={(r) => r.id}
-        contentContainerStyle={{ gap: 8, paddingBottom: 32 }}
-        ListEmptyComponent={<Text style={styles.empty}>Nothing purchased yet.</Text>}
+        stickySectionHeadersEnabled={false}
+        contentContainerStyle={styles.content}
+        ListHeaderComponent={
+          <View>
+            {notice ? <Text style={styles.notice}>{notice}</Text> : null}
+            <ErrorBanner error={actionError} />
+            <ErrorBanner error={error ?? householdError} onRetry={retry} />
+          </View>
+        }
+        ListEmptyComponent={
+          data ? (
+            <EmptyState
+              icon="time-outline"
+              title="No purchases yet"
+              help="Items you mark as purchased appear here."
+              actionLabel="View Shopping List"
+              onAction={() => router.push('/(app)/lists')}
+            />
+          ) : error || householdError ? undefined : (
+            <Skeleton />
+          )
+        }
+        renderSectionHeader={({ section }) => <Text style={styles.sectionHeader}>{section.title}</Text>}
         renderItem={({ item }) => (
           <View style={styles.card}>
-            <View style={{ flex: 1 }}>
+            <View style={styles.body}>
               <Text style={styles.name}>{item.name}</Text>
-              <Text style={styles.detail}>{formatQuantity(item.quantity, item.unit)}</Text>
-              <Text style={styles.detail}>Purchased by {personLabel(item.purchased_by, names, 'A member')}</Text>
+              <Text style={styles.meta}>{formatQuantity(item.quantity, item.unit)}</Text>
+              <Text style={styles.meta}>
+                Purchased by {personLabel(item.purchased_by, data?.names ?? {}, 'A member')} ·{' '}
+                {formatWhen(item.purchased_at ?? item.updated_at, timeZone)}
+              </Text>
             </View>
-            <View style={styles.right}>
-              <Text style={styles.when}>{formatWhen(item.purchased_at ?? item.updated_at, timeZone)}</Text>
-              {item.lists?.name ? <Text style={styles.detail}>{item.lists.name}</Text> : null}
-            </View>
+            <Button
+              label="Add again"
+              variant="secondary"
+              accessibilityLabel={`Add ${item.name} again`}
+              busy={busyId === item.id}
+              disabled={offline || busyId !== null}
+              onPress={() => void addAgain(item)}
+            />
           </View>
         )}
       />
@@ -86,13 +125,20 @@ export default function HistoryScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, padding: 16, backgroundColor: colors.primaryLight },
-  centered: { flex: 1, justifyContent: 'center', alignItems: 'center' },
-  error: { marginBottom: 8 },
-  empty: { textAlign: 'center', color: colors.textMuted, marginTop: 24 },
-  card: { flexDirection: 'row', gap: 12, backgroundColor: colors.white, borderRadius: 12, padding: 12, borderWidth: 1, borderColor: colors.border },
-  name: { fontSize: 17, fontWeight: '600', color: colors.text },
-  detail: { fontSize: 14, color: colors.textMuted },
-  right: { alignItems: 'flex-end' },
-  when: { fontSize: 14, fontWeight: '600', color: colors.primary },
+  screen: { flex: 1, backgroundColor: colors.background },
+  content: { padding: SCREEN_PADDING, paddingBottom: spacing.xxl, gap: spacing.sm },
+  notice: { ...typography.caption, color: colors.primary, fontWeight: '600' },
+  sectionHeader: { ...typography.section, color: colors.text, marginTop: spacing.md },
+  card: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    borderRadius: radius.card,
+    borderWidth: 1,
+    borderColor: colors.border,
+    padding: spacing.md,
+  },
+  body: { flex: 1 },
+  name: { ...typography.body, color: colors.text },
+  meta: { ...typography.caption, color: colors.textMuted },
 });

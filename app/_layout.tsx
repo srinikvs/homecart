@@ -1,14 +1,18 @@
 import { Stack, useRouter, useSegments } from 'expo-router';
 import { useEffect, useSyncExternalStore } from 'react';
-import { ActivityIndicator, Platform, View } from 'react-native';
+import { ActivityIndicator, Platform, StyleSheet, View } from 'react-native';
 
 import { AuthProvider, useAuth } from '@/contexts/AuthContext';
+import { HouseholdProvider, useHousehold } from '@/contexts/HouseholdContext';
+import { NetworkProvider } from '@/contexts/NetworkContext';
 import { getAuthRedirect } from '@/lib/authGuard';
 import { getDocumentTitle } from '@/lib/documentTitle';
+import { colors } from '@/lib/theme';
 import { getDynamicTitle, subscribeDynamicTitle } from '@/lib/titleStore';
 
 function RootNavigator() {
   const { session, loading } = useAuth();
+  const { status } = useHousehold();
   const segments = useSegments();
   const router = useRouter();
   const dynamicTitle = useSyncExternalStore(subscribeDynamicTitle, getDynamicTitle, () => null);
@@ -21,14 +25,14 @@ function RootNavigator() {
   useEffect(() => {
     if (loading) return;
 
-    const target = getAuthRedirect({ hasSession: Boolean(session), loading, segments });
+    const target = getAuthRedirect({ hasSession: Boolean(session), loading, segments, membership: status });
     if (target) router.replace(target);
-  }, [session, loading, segments, router]);
+  }, [session, loading, status, segments, router]);
 
   if (loading) {
     return (
-      <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
-        <ActivityIndicator size="large" />
+      <View style={styles.splash}>
+        <ActivityIndicator size="large" color={colors.primary} />
       </View>
     );
   }
@@ -37,6 +41,9 @@ function RootNavigator() {
     <Stack screenOptions={{ headerShown: false }}>
       <Stack.Screen name="index" />
       <Stack.Screen name="(auth)" />
+      <Stack.Screen name="onboarding" />
+      <Stack.Screen name="join" />
+      <Stack.Screen name="auth-callback" />
       <Stack.Screen name="(app)" />
     </Stack>
   );
@@ -45,7 +52,15 @@ function RootNavigator() {
 export default function RootLayout() {
   return (
     <AuthProvider>
-      <RootNavigator />
+      <NetworkProvider>
+        <HouseholdProvider>
+          <RootNavigator />
+        </HouseholdProvider>
+      </NetworkProvider>
     </AuthProvider>
   );
 }
+
+const styles = StyleSheet.create({
+  splash: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: colors.background },
+});

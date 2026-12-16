@@ -1,16 +1,21 @@
 export const SIGN_IN_ROUTE = '/(auth)/sign-in';
 export const HOME_ROUTE = '/';
+export const ONBOARDING_ROUTE = '/onboarding';
 
 /** Alias URLs that are not screens themselves; they resolve based on the session. */
 const ALIAS_SEGMENTS: readonly string[] = ['login'];
 
 /** Top-level route segments that require a session. Anything else is not a known route. */
-const PROTECTED_SEGMENTS: readonly string[] = ['(app)'];
+const PROTECTED_SEGMENTS: readonly string[] = ['(app)', 'onboarding'];
+
+/** What we know about the signed-in user's household. */
+export type MembershipStatus = 'loading' | 'member' | 'none' | 'error';
 
 type GuardInput = {
   hasSession: boolean;
   loading: boolean;
   segments: readonly string[];
+  membership?: MembershipStatus;
 };
 
 /**
@@ -18,11 +23,13 @@ type GuardInput = {
  *
  * - Never redirects while the session is still being restored.
  * - Signed-in users are sent home from the (auth) group and from the /login alias.
- * - Signed-out users are sent to sign-in only from known protected routes (the root
- *   and the (app) group) or the /login alias. Unknown URLs (e.g. ['+not-found'] or
- *   ['settings']) are left alone so the not-found screen is shown.
+ * - Signed-in users known to have no household are sent from the tabs to onboarding.
+ *   A failed or pending lookup never sends anyone there.
+ * - Signed-out users are sent to sign-in only from known protected routes (the root,
+ *   the (app) group and onboarding) or the /login alias. Unknown URLs are left alone so
+ *   the not-found screen is shown.
  */
-export function getAuthRedirect({ hasSession, loading, segments }: GuardInput): string | null {
+export function getAuthRedirect({ hasSession, loading, segments, membership }: GuardInput): string | null {
   if (loading) return null;
 
   const first = segments[0];
@@ -33,6 +40,7 @@ export function getAuthRedirect({ hasSession, loading, segments }: GuardInput): 
   }
 
   const isProtected = first === undefined || PROTECTED_SEGMENTS.includes(first);
-  if (!hasSession && isProtected) return SIGN_IN_ROUTE;
+  if (!hasSession) return isProtected ? SIGN_IN_ROUTE : null;
+  if (first === '(app)' && membership === 'none') return ONBOARDING_ROUTE;
   return null;
 }
