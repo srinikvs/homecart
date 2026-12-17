@@ -1,34 +1,38 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { Tabs } from 'expo-router';
 
-import { colors, TOUCH_TARGET, typography } from '@/lib/theme';
+import { TopNavLayout } from '@/components/TopNav';
+import { colors, typography } from '@/lib/theme';
 
-type IconName = keyof typeof Ionicons.glyphMap;
-
-const icon = (name: IconName) =>
-  function TabIcon({ color, size }: { color: unknown; size: number }) {
-    return <Ionicons name={name} color={color as string} size={size} />;
-  };
+// The navigation is the top bar each screen renders under its header, so there is no tab bar here.
+const noTabBar = () => null;
 
 export default function AppLayout() {
   return (
     <Tabs
+      tabBar={noTabBar}
+      // Shopping and Reminders have their own stack headers, so their stacks add the bar.
+      screenLayout={({ route, options, navigation, children }) =>
+        options.headerShown === false ? (
+          children
+        ) : (
+          <TopNavLayout tab={route.name} options={options} navigation={navigation}>
+            {children}
+          </TopNavLayout>
+        )
+      }
       screenOptions={{
         headerStyle: { backgroundColor: colors.background },
         headerTitleStyle: { fontSize: typography.title.fontSize, fontWeight: typography.title.fontWeight, color: colors.text },
-        tabBarActiveTintColor: colors.primary,
-        tabBarInactiveTintColor: colors.textMuted,
-        tabBarLabelStyle: { fontSize: typography.tabLabel.fontSize, fontWeight: typography.tabLabel.fontWeight },
-        tabBarStyle: { minHeight: TOUCH_TARGET + 16, backgroundColor: colors.background },
+        tabBarPosition: 'top',
       }}
     >
       {/* Exactly five visible tabs, in this order (AC26). */}
-      <Tabs.Screen name="home" options={{ title: 'Home', tabBarIcon: icon('home-outline') }} />
-      <Tabs.Screen name="lists" options={{ title: 'Shopping', headerShown: false, tabBarIcon: icon('cart-outline') }} />
-      <Tabs.Screen name="reminders" options={{ title: 'Reminders', headerShown: false, tabBarIcon: icon('alarm-outline') }} />
-      <Tabs.Screen name="history" options={{ title: 'History', tabBarIcon: icon('time-outline') }} />
-      <Tabs.Screen name="family" options={{ title: 'Family & Settings', tabBarIcon: icon('people-outline') }} />
-      {/* Old URLs redirect to the merged tab and stay out of the tab bar. */}
+      <Tabs.Screen name="home" options={{ title: 'Home' }} />
+      <Tabs.Screen name="lists" options={{ title: 'Shopping', headerShown: false }} />
+      <Tabs.Screen name="reminders" options={{ title: 'Reminders', headerShown: false }} />
+      <Tabs.Screen name="history" options={{ title: 'History' }} />
+      <Tabs.Screen name="family" options={{ title: 'Family & Settings' }} />
+      {/* Old URLs redirect to the merged tab and stay out of the navigation. */}
       <Tabs.Screen name="settings" options={{ href: null }} />
       <Tabs.Screen name="household" options={{ href: null }} />
     </Tabs>

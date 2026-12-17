@@ -7,7 +7,7 @@ UI only. No changes under `supabase/` (migrations, tests, functions). Nothing wa
 ## Summary
 
 - Sign in / sign up with email, Google and Apple; create-or-join household onboarding; invite links.
-- Five tabs: Home, Shopping, Reminders, History, Family & Settings.
+- Five tabs: Home, Shopping, Reminders, History, Family & Settings, in a navigation bar at the top of the screen (fix 3).
 - Add product sheet with suggestions and an optional reminder.
 - Design tokens and a component kit; loading, empty, offline and error states.
 - Firebase config wiring, iOS push entitlement, preview app variant, SYSTEM_ALERT_WINDOW removed.
@@ -20,6 +20,19 @@ Dev QA of the first build was **FAIL**. The blocking AC9 item (Google and Apple 
 - Routes: `onboarding`, `join`, `auth-callback`, `update-password` (new in fix 1), `(app)/home`, `(app)/family`.
 - Shopping keeps the `lists` route. `/settings` and `/household` redirect to Family & Settings and are hidden from the tab bar.
 - After sign-in the app opens Home, or onboarding without a household. After a reset link it stays on `update-password` until a password is saved or the user signs out.
+
+## Fix 3: navigation at the top
+
+The five-tab bar moved from the bottom to the top on **web, iOS and Android**.
+
+- It sits directly under the page header, which already clears the status bar, notch and Dynamic Island. A screen without a header gets the top safe-area inset on the bar itself. Left and right insets apply in landscape.
+- It is outside the scrolling content, so content scrolls below it and never under it. It shows on all five tabs and on the list and reminder detail screens; back buttons and titles are the stack headers as before.
+- The row scrolls sideways when the labels do not fit, and keeps the active tab in view. Targets are at least 48 dp, with tab roles and selected state.
+- Routes, URLs, order, icons, colors and redirects are unchanged. Pressing the active tab on a detail screen returns to its first screen.
+- The bottom tab bar is gone, and screens now pad for the home indicator themselves.
+- How: `components/TopNav.tsx` is rendered through `screenLayout`. `tabBarPosition: 'top'` alone would have put the bar above the header.
+- On web the tabs are now buttons with the tab role rather than links, so "open in new tab" on them is no longer offered.
+- Tests: `__tests__/kan59TopNav.test.mjs` (7 new), covering the tab order, press behaviour and source checks for placement, insets and accessibility. Results are below.
 
 ## Before merging
 
@@ -128,7 +141,7 @@ Google and Apple plus email (Apple on iPhone only); light mode only; no item not
 | Command | Result |
 | --- | --- |
 | `npm ci` | succeeded; 3 moderate audit findings |
-| `npm test` | 250 passed, 0 failed (219 earlier, 31 new) |
+| `npm test` | 257 passed, 0 failed (219 earlier, 31 new up to fix 2, 7 new in fix 3) |
 | `npm run typecheck` | exit 0 |
 | `npm run lint` | exit 0, no warnings |
 | `npx expo export --platform android` | exit 0 |
