@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { IconButton, Stepper } from '@/components/ui/Stepper';
 import { formatQuantity } from '@/lib/itemMerge';
+import { canStepDown } from '@/lib/shopping';
 import { colors, radius, spacing, TOUCH_TARGET, typography } from '@/lib/theme';
 import type { ListItem } from '@/lib/types';
 
@@ -65,7 +66,13 @@ export function ItemRow(props: Props) {
         {canEdit ? (
           <View style={styles.actions}>
             {purchased ? null : (
-              <Stepper value={String(item.quantity)} label={`${item.name} quantity`} disabled={disabled} onStep={props.onStep} />
+              <Stepper
+                value={String(item.quantity)}
+                label={`${item.name} quantity`}
+                disabled={disabled}
+                canDecrease={canStepDown(Number(item.quantity))}
+                onStep={props.onStep}
+              />
             )}
             <IconButton
               icon="trash-outline"

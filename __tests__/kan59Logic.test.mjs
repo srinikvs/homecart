@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
 import { HOME_ROUTE, ONBOARDING_ROUTE, SIGN_IN_ROUTE, getAuthRedirect } from '../lib/authGuard.ts';
@@ -10,7 +11,7 @@ import { buildInviteLink, parseInviteCode } from '../lib/invite.ts';
 import { displayNameUpdate, initials } from '../lib/members.ts';
 import { parseAuthCallback } from '../lib/oauth.ts';
 import { buildReminderPayload, emptyReminderDraft, keepNextRun } from '../lib/reminderForm.ts';
-import { pickList, purchasedCount, stepQuantity } from '../lib/shopping.ts';
+import { canStepDown, pickList, purchasedCount, stepQuantity } from '../lib/shopping.ts';
 import { COMMON_SUGGESTIONS, buildSuggestions } from '../lib/suggestions.ts';
 
 const signedIn = { hasSession: true, loading: false };
@@ -85,11 +86,30 @@ test('AC15 search, filter and category sort order', () => {
   assert.equal(purchasedCount(items), 1);
 });
 
-test('AC15 quantity stepper stays above zero and asks to delete at zero', () => {
+test('AC15 / UI-06 quantity stepper changes by 1 and minus never goes below 1', () => {
   assert.deepEqual(stepQuantity(2, 1), { kind: 'set', quantity: 3 });
-  assert.deepEqual(stepQuantity(1.5, -1), { kind: 'set', quantity: 0.5 });
-  assert.deepEqual(stepQuantity(1, -1), { kind: 'confirmDelete' });
-  assert.deepEqual(stepQuantity(0.5, -1), { kind: 'confirmDelete' });
+  assert.deepEqual(stepQuantity(0, 1), { kind: 'set', quantity: 1 });
+  assert.deepEqual(stepQuantity(3, -1), { kind: 'set', quantity: 2 });
+  assert.deepEqual(stepQuantity(2, -1), { kind: 'set', quantity: 1 });
+  assert.deepEqual(stepQuantity(1.5, -1), { kind: 'set', quantity: 1 });
+  assert.deepEqual(stepQuantity(1, -1), { kind: 'atMinimum' });
+  assert.deepEqual(stepQuantity(0.5, -1), { kind: 'atMinimum' });
+  assert.equal(canStepDown(2), true);
+  assert.equal(canStepDown(1.5), true);
+  assert.equal(canStepDown(1), false);
+  assert.equal(canStepDown(0.5), false);
+});
+
+test('UI-06 minus at 1 does not open the delete sheet; only the trash button does', () => {
+  const list = readFileSync(new URL('../components/ShoppingList.tsx', import.meta.url), 'utf8');
+  assert.match(list, /if \(result\.kind === 'atMinimum'\) return;/);
+  assert.doesNotMatch(list, /confirmDelete/);
+  assert.equal((list.match(/setDeleting\(item\)/g) ?? []).length, 1);
+  assert.match(list, /onDelete=\{\(\) => setDeleting\(item\)\}/);
+  const row = readFileSync(new URL('../components/ItemRow.tsx', import.meta.url), 'utf8');
+  assert.match(row, /canDecrease=\{canStepDown\(Number\(item\.quantity\)\)\}/);
+  const stepper = readFileSync(new URL('../components/ui/Stepper.tsx', import.meta.url), 'utf8');
+  assert.match(stepper, /disabled=\{disabled \|\| !canDecrease\}/);
 });
 
 test('AC13 one shared list by default: the selected list, else the first', () => {
