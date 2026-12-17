@@ -4,6 +4,35 @@ Draft. Do not merge without Veera.
 
 UI, plus one new migration file in fix 5 that is **not applied**. No changes to Supabase functions or existing migrations. Nothing was deployed or built with EAS.
 
+## Fix 6: reminder on Edit item
+
+Reported by Veera on 2026-12-17: Edit item had no reminder button. No database or Supabase function changes.
+
+**What it does**
+
+- Edit item now has the same "Set a reminder" switch as Add product, revealing the same schedule fields (Repeat, Day of week or month, Start date MM/DD/YYYY, Notification time on the user's clock).
+- Bad dates or times show an inline error and nothing is saved.
+- Save waits while reminders load. If they cannot be loaded, a retry is offered and the item can still be saved without touching reminders.
+
+**How a reminder is matched to an item**
+
+Reminders store no item id. A reminder belongs to an item when it has the same list, product name and unit (ignoring case and extra spaces), which is how the list decides two entries are the same. An enabled match is shown first, then the oldest.
+
+**Existing and new reminders**
+
+- No match, switch on: a reminder is created from the item and the entered schedule.
+- Match, switch on: that reminder is updated, not duplicated. A changed name, unit, quantity or category is copied to it. Unchanged ones keep the reminder's own values, so a merged list quantity (say 3) does not replace the reminder's quantity (say 1).
+- Nothing changed: the reminder is not written, so a snooze, skip or recent run is not undone.
+- Match that is switched off: its schedule is loaded with the switch off and a note. Switching it on re-enables it with a new next run.
+- Switch turned off: every enabled match is disabled, not deleted. It stays under Disabled on the Reminders screen.
+- If the item saves but the reminder fails, the sheet stays open with "The item was saved." and Save can be retried.
+
+**Known limitations**
+
+- The match breaks if an item's name or unit, or a reminder's, is changed anywhere else. It also breaks on a rename here when the reminders could not be loaded.
+
+**Results:** `npm test` 307/307 (16 new in `__tests__/kan59Fix6.test.mjs`), typecheck and lint clean, web export succeeds. Not run on a device or browser. The Expo versioned docs were not fetched (the request was denied); only components already used in the app were added to this screen.
+
 ## Fix 5: date format, time zone, unit presets
 
 Requested by Veera on 2026-12-17.

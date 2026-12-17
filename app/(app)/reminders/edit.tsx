@@ -15,9 +15,14 @@ import { useHousehold } from '@/contexts/HouseholdContext';
 import { useNetwork } from '@/contexts/NetworkContext';
 import { useUserTimeZone } from '@/contexts/TimeZoneContext';
 import { ensureDefaultList, fetchLists } from '@/lib/data';
-import { isoToUsDate } from '@/lib/dates';
 import { messageOf } from '@/lib/items';
-import { buildReminderPayload, emptyReminderDraft, keepStoredSchedule, type ReminderDraft } from '@/lib/reminderForm';
+import {
+  buildReminderPayload,
+  draftFromReminder,
+  emptyReminderDraft,
+  keepStoredSchedule,
+  type ReminderDraft,
+} from '@/lib/reminderForm';
 import { todayInZone } from '@/lib/reminderRows';
 import { fetchReminder, saveReminder } from '@/lib/reminderStore';
 import { rowInZone } from '@/lib/scheduleZone';
@@ -53,22 +58,7 @@ export default function ReminderEditScreen() {
       setStored(existing);
       setMissing(Boolean(reminderId) && !existing);
       const shown = existing ? rowInZone(existing, householdZone, timeZone, new Date()) : null;
-      const filled: ReminderDraft | null = shown
-        ? {
-            productName: shown.product_name,
-            quantity: String(shown.quantity),
-            unit: shown.unit,
-            listId: shown.list_id,
-            categoryId: shown.category_id,
-            frequency: shown.frequency,
-            intervalDays: String(shown.interval_days ?? 14),
-            startDate: isoToUsDate(shown.start_date),
-            dayOfWeek: shown.day_of_week,
-            dayOfMonth: String(shown.day_of_month ?? 1),
-            timeOfDay: shown.time_of_day.slice(0, 5),
-            enabled: shown.enabled,
-          }
-        : null;
+      const filled = shown ? draftFromReminder(shown) : null;
       setLoadedDraft(filled);
       setDraft((d) => filled ?? { ...d, listId: d.listId ?? rows[0]?.id ?? null });
       setReady(true);

@@ -44,6 +44,24 @@ export function emptyReminderDraft(startDate: string): ReminderDraft {
   };
 }
 
+/** The form filled from a stored reminder, already converted to the user's clock. */
+export function draftFromReminder(row: ReminderRow): ReminderDraft {
+  return {
+    productName: row.product_name,
+    quantity: String(row.quantity),
+    unit: row.unit,
+    listId: row.list_id,
+    categoryId: row.category_id,
+    frequency: row.frequency,
+    intervalDays: String(row.interval_days ?? 14),
+    startDate: isoToUsDate(row.start_date),
+    dayOfWeek: row.day_of_week,
+    dayOfMonth: String(row.day_of_month ?? 1),
+    timeOfDay: row.time_of_day.slice(0, 5),
+    enabled: row.enabled,
+  };
+}
+
 /** Applies the spec defaults when the frequency changes, keeping what still applies. */
 export function withFrequency(draft: ReminderDraft, frequency: Frequency): ReminderDraft {
   const d = defaultScheduleFor(frequency);
