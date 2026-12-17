@@ -21,6 +21,28 @@ Dev QA of the first build was **FAIL**. The blocking AC9 item (Google and Apple 
 - Shopping keeps the `lists` route. `/settings` and `/household` redirect to Family & Settings and are hidden from the tab bar.
 - After sign-in the app opens Home, or onboarding without a household. After a reset link it stays on `update-password` until a password is saved or the user signs out.
 
+## Fix 4: item rows and web icons
+
+From Veera's review of the dev site. UI and build config only.
+
+**Item rows**
+
+- Quantity uses visible "-" and "+" text buttons on either side of the number (48 dp, outlined, same labels and disabled state). The add and reminder sheets share this control, so they change too.
+- The separate Edit button is gone. The item name is now a link (primary color, underlined; struck through as well when purchased) that opens the same edit sheet. It is plain text without edit rights and a dimmed, disabled link while the row is saving or offline.
+- Delete stays a trash icon with the same label and confirmation sheet.
+
+**Empty squares on web**
+
+- Cause: the web export wrote the icon font to `dist/assets/node_modules/...`. Cloudflare Pages uploads skip `node_modules` folders, so the font was never on the site. The export output was confirmed here; the upload behaviour is from knowledge of the Pages tooling and was not checked against the deploy job or the live site.
+- Fix: `metro.config.js` adds an asset plugin (`scripts/webAssetPaths.js`) that writes those assets to `assets/vendor_modules/...` in exports. This also moves the router's images, such as the header back arrow. Dev server URLs are unchanged.
+- The root layout also loads the Ionicons font with `useFonts` before showing screens. A load error does not block the app.
+
+**Top navigation review:** no change. By source inspection it sits under the header on web, iOS and Android, applies the top inset when there is no header, and content scrolls below it.
+
+**Results:** `npm test` 266/266 (9 new in `__tests__/kan59Fix4.test.mjs`), typecheck and lint clean, web and Android exports succeed. Not run on a device or browser. The Expo versioned docs were not fetched (the request was denied); APIs were checked against the installed packages.
+
+**Check after the dev deploy:** icons show on https://homecart-dev.pages.dev, and the `.ttf` request returns the font (not a 404 or HTML page).
+
 ## Fix 3: navigation at the top
 
 The five-tab bar moved from the bottom to the top on **web, iOS and Android**.

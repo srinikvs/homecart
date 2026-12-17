@@ -1,3 +1,5 @@
+import Ionicons from '@expo/vector-icons/Ionicons';
+import { useFonts } from 'expo-font';
 import { Stack, useRouter, useSegments } from 'expo-router';
 import { useEffect, useSyncExternalStore } from 'react';
 import { ActivityIndicator, Platform, StyleSheet, View } from 'react-native';
@@ -17,19 +19,23 @@ function RootNavigator() {
   const router = useRouter();
   const dynamicTitle = useSyncExternalStore(subscribeDynamicTitle, getDynamicTitle, () => null);
   const title = getDocumentTitle(segments, dynamicTitle);
+  // Screens wait for the icon font. If it fails they still show; text controls stay usable.
+  const [fontsLoaded, fontError] = useFonts(Ionicons.font);
+  const starting = loading || (!fontsLoaded && !fontError);
 
   useEffect(() => {
     if (Platform.OS === 'web' && typeof document !== 'undefined') document.title = title;
   }, [title]);
 
   useEffect(() => {
-    if (loading) return;
+    // The navigator is not mounted while the splash shows.
+    if (starting) return;
 
     const target = getAuthRedirect({ hasSession: Boolean(session), loading, segments, membership: status, recovery });
     if (target) router.replace(target);
-  }, [session, loading, status, segments, router, recovery]);
+  }, [session, loading, starting, status, segments, router, recovery]);
 
-  if (loading) {
+  if (starting) {
     return (
       <View style={styles.splash}>
         <ActivityIndicator size="large" color={colors.primary} />

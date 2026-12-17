@@ -38,7 +38,20 @@ export function ItemRow(props: Props) {
         <Ionicons name={purchased ? 'checkbox' : 'square-outline'} size={28} color={colors.primary} />
       </Pressable>
       <View style={styles.body}>
-        <Text style={[styles.name, purchased && styles.namePurchased]}>{item.name}</Text>
+        {canEdit ? (
+          <Pressable
+            accessibilityRole="link"
+            accessibilityLabel={`Edit ${item.name}`}
+            accessibilityState={{ disabled }}
+            disabled={disabled}
+            onPress={props.onEdit}
+            style={[styles.nameTarget, disabled && styles.nameDisabled]}
+          >
+            <Text style={[styles.name, styles.nameLink, purchased && styles.nameLinkPurchased]}>{item.name}</Text>
+          </Pressable>
+        ) : (
+          <Text style={[styles.name, purchased && styles.namePurchased]}>{item.name}</Text>
+        )}
         <Text style={styles.meta}>
           {category} · {formatQuantity(item.quantity, item.unit)}
         </Text>
@@ -54,7 +67,6 @@ export function ItemRow(props: Props) {
             {purchased ? null : (
               <Stepper value={String(item.quantity)} label={`${item.name} quantity`} disabled={disabled} onStep={props.onStep} />
             )}
-            <IconButton icon="create-outline" label={`Edit ${item.name}`} disabled={disabled} onPress={props.onEdit} />
             <IconButton
               icon="trash-outline"
               label={`Delete ${item.name}`}
@@ -84,6 +96,10 @@ const styles = StyleSheet.create({
   body: { flex: 1 },
   name: { ...typography.body, color: colors.text },
   namePurchased: { textDecorationLine: 'line-through', color: colors.purchasedText },
+  nameTarget: { minHeight: TOUCH_TARGET, justifyContent: 'center', alignSelf: 'flex-start' },
+  nameLink: { color: colors.primary, textDecorationLine: 'underline' },
+  nameLinkPurchased: { textDecorationLine: 'underline line-through' },
+  nameDisabled: { opacity: 0.4 },
   meta: { ...typography.caption, color: colors.textMuted },
   actions: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', flexWrap: 'wrap', gap: spacing.xs },
 });
