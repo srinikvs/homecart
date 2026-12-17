@@ -10,6 +10,7 @@ import { TextField } from '@/components/ui/TextField';
 import { useAuth } from '@/contexts/AuthContext';
 import { useNetwork } from '@/contexts/NetworkContext';
 import { userMessage } from '@/lib/errorText';
+import { SOCIAL_SIGN_IN_ENABLED } from '@/lib/features';
 import { OFFLINE_MESSAGE } from '@/lib/messages';
 import { colors, SCREEN_PADDING, spacing, TOUCH_TARGET, typography } from '@/lib/theme';
 import { validateCredentials, type CredentialErrors } from '@/lib/validation';
@@ -24,7 +25,7 @@ type Props = {
 
 type Busy = 'email' | 'google' | 'apple' | null;
 
-/** Logo, email and password form, and the Google / Apple buttons. */
+/** Logo, email and password form, and the Google / Apple buttons when they are enabled. */
 export function AuthScreen({ title, submitLabel, onSubmit, footer }: Props) {
   const { notice, signInWithGoogle, signInWithApple } = useAuth();
   const { offline, reportError, reportSuccess } = useNetwork();
@@ -99,17 +100,21 @@ export function AuthScreen({ title, submitLabel, onSubmit, footer }: Props) {
         <Button label={submitLabel} busy={busy === 'email'} disabled={busy !== null} onPress={submit} />
         {footer}
 
-        <View style={styles.divider}>
-          <View style={styles.line} />
-          <Text style={styles.tagline}>or</Text>
-          <View style={styles.line} />
-        </View>
-        <SocialButtons
-          busy={busy === 'google'}
-          disabled={busy !== null || offline}
-          onGoogle={() => void run('google', signInWithGoogle)}
-          onApple={() => void run('apple', signInWithApple)}
-        />
+        {SOCIAL_SIGN_IN_ENABLED ? (
+          <>
+            <View style={styles.divider}>
+              <View style={styles.line} />
+              <Text style={styles.tagline}>or</Text>
+              <View style={styles.line} />
+            </View>
+            <SocialButtons
+              busy={busy === 'google'}
+              disabled={busy !== null || offline}
+              onGoogle={() => void run('google', signInWithGoogle)}
+              onApple={() => void run('apple', signInWithApple)}
+            />
+          </>
+        ) : null}
       </ScrollView>
     </KeyboardAvoidingView>
   );

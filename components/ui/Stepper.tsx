@@ -26,7 +26,14 @@ export function IconButton({ icon, label, onPress, disabled, color = colors.prim
   );
 }
 
-type StepperProps = { value: string; label: string; onStep: (delta: 1 | -1) => void; disabled?: boolean };
+type StepperProps = {
+  value: string;
+  label: string;
+  onStep: (delta: 1 | -1) => void;
+  disabled?: boolean;
+  /** False at the minimum quantity: the minus button is shown disabled. */
+  canDecrease?: boolean;
+};
 
 type TextButtonProps = { symbol: '-' | '+'; label: string; onPress: () => void; disabled?: boolean };
 
@@ -47,10 +54,10 @@ function TextButton({ symbol, label, onPress, disabled }: TextButtonProps) {
 }
 
 /** - / + quantity control with 48 dp targets. */
-export function Stepper({ value, label, onStep, disabled }: StepperProps) {
+export function Stepper({ value, label, onStep, disabled, canDecrease = true }: StepperProps) {
   return (
     <View style={styles.row}>
-      <TextButton symbol="-" label={`Decrease ${label}`} disabled={disabled} onPress={() => onStep(-1)} />
+      <TextButton symbol="-" label={`Decrease ${label}`} disabled={disabled || !canDecrease} onPress={() => onStep(-1)} />
       <Text style={styles.value}>{value}</Text>
       <TextButton symbol="+" label={`Increase ${label}`} disabled={disabled} onPress={() => onStep(1)} />
     </View>

@@ -6,7 +6,7 @@ import { Stepper } from '@/components/ui/Stepper';
 import { TextField } from '@/components/ui/TextField';
 import type { Category } from '@/lib/categories';
 import { parseQuantity } from '@/lib/itemMerge';
-import { stepQuantity } from '@/lib/shopping';
+import { canStepDown, stepQuantity } from '@/lib/shopping';
 import { UNIT_OPTIONS } from '@/lib/suggestions';
 import { colors, spacing, typography } from '@/lib/theme';
 
@@ -23,7 +23,7 @@ type Props = {
 export function QuantityFields({ categories, values, onChange, quantityError }: Props) {
   function step(delta: 1 | -1) {
     const result = stepQuantity(parseQuantity(values.quantity) ?? 0, delta);
-    // A form keeps its current value at the minimum; deleting is a list action.
+    // A form keeps its current value at the minimum.
     if (result.kind === 'set') onChange({ quantity: String(result.quantity) });
   }
 
@@ -45,7 +45,7 @@ export function QuantityFields({ categories, values, onChange, quantityError }: 
             error={quantityError}
           />
         </View>
-        <Stepper value="" label="quantity" onStep={step} />
+        <Stepper value="" label="quantity" canDecrease={canStepDown(parseQuantity(values.quantity) ?? 0)} onStep={step} />
       </View>
       <Text style={styles.label}>Unit</Text>
       <View style={styles.wrap}>

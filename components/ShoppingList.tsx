@@ -124,7 +124,8 @@ export function ShoppingList({ listId, heading, onListCreated }: Props) {
 
   function step(item: ListItem, delta: 1 | -1) {
     const result = stepQuantity(Number(item.quantity), delta);
-    if (result.kind === 'confirmDelete') return setDeleting(item);
+    // Minus stops at 1; deleting is only through the trash button.
+    if (result.kind === 'atMinimum') return;
     const { quantity } = result;
     void write(item, 'Could not change the quantity', async () => {
       const patch = { name: item.name, quantity, unit: item.unit, categoryId: item.category_id };

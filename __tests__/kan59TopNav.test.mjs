@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import { selectTab, TABS } from '../lib/tabs.ts';
+import { selectTab, tabNavigators, TABS } from '../lib/tabs.ts';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const read = (path) => readFileSync(`${ROOT}/${path}`, 'utf8');
@@ -51,6 +51,61 @@ test('pressing the active tab on its first screen does nothing', () => {
     selectTab('home', 'home', tabs, screen);
     assert.deepEqual(calls, []);
   }
+});
+
+// UI-01: Home, History and Family & Settings are tab screens. Their navigation also carries the
+// root stack's popToTop, so popToTop must not decide which navigator switches tabs.
+function tabScreenNavigation({ index = 3 } = {}) {
+  const calls = [];
+  const rootStack = { navigate: (name) => calls.push(['root.navigate', name]) };
+  const navigation = {
+    navigate: (name) => calls.push(['tabs.navigate', name]),
+    getState: () => ({ index }),
+    popToTop: () => calls.push(['root.popToTop']),
+    getParent: () => rootStack,
+  };
+  return { calls, navigation };
+}
+
+test('UI-01 a tab screen switches tabs with its own navigation, not the root stack', () => {
+  for (const active of ['home', 'history', 'family']) {
+    for (const { name } of TABS.filter((t) => t.name !== active)) {
+      const { calls, navigation } = tabScreenNavigation();
+      const { tabs, screen } = tabNavigators(navigation, false);
+      selectTab(name, active, tabs, screen);
+      assert.deepEqual(calls, [['tabs.navigate', name]], `${active} -> ${name}`);
+    }
+  }
+});
+
+test('UI-01 pressing the active tab on a tab screen never pops the root stack', () => {
+  const { calls, navigation } = tabScreenNavigation({ index: 3 });
+  const { tabs, screen } = tabNavigators(navigation, false);
+  selectTab('history', 'history', tabs, screen);
+  assert.deepEqual(calls, []);
+});
+
+test('UI-01 a screen in a tab stack switches tabs through its parent and pops its own stack', () => {
+  const calls = [];
+  const tabsNav = { navigate: (name) => calls.push(['tabs.navigate', name]) };
+  const navigation = {
+    navigate: (name) => calls.push(['stack.navigate', name]),
+    getState: () => ({ index: 1 }),
+    popToTop: () => calls.push(['stack.popToTop']),
+    getParent: () => tabsNav,
+  };
+  const { tabs, screen } = tabNavigators(navigation, true);
+  selectTab('home', 'lists', tabs, screen);
+  selectTab('lists', 'lists', tabs, screen);
+  assert.deepEqual(calls, [['tabs.navigate', 'home'], ['stack.popToTop']]);
+});
+
+test('UI-01 only the tab stacks mark their screens as stack screens', () => {
+  const nav = read('components/TopNav.tsx');
+  assert.match(nav, /<TopNavLayout tab=\{tab\} inStack \{\.\.\.props\} \/>/);
+  assert.match(nav, /tabNavigators\(navigation as ScreenNavigationWithParent, inStack\)/);
+  assert.doesNotMatch(nav, /screen\.popToTop \?/);
+  assert.doesNotMatch(read('app/(app)/_layout.tsx'), /inStack/);
 });
 
 test('no bottom tab bar remains', () => {
