@@ -37,6 +37,7 @@ export default ({ config, projectRoot }: ConfigContext): ExpoConfig => {
       'expo-notifications',
       'expo-web-browser',
       'expo-font',
+      'expo-localization',
       'expo-apple-authentication',
       // No biometric prompt is used, so no Face ID usage text is declared.
       ['expo-secure-store', { faceIDPermission: false }],

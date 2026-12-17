@@ -12,6 +12,7 @@ import { Skeleton } from '@/components/ui/Skeleton';
 import { TextField } from '@/components/ui/TextField';
 import { useHousehold } from '@/contexts/HouseholdContext';
 import { useNetwork } from '@/contexts/NetworkContext';
+import { useUserTimeZone } from '@/contexts/TimeZoneContext';
 import { ensureDefaultList, fetchPastItemNames } from '@/lib/data';
 import { parseQuantity } from '@/lib/itemMerge';
 import { addItem, messageOf, notifyItemEvent } from '@/lib/items';
@@ -40,7 +41,8 @@ function AddProductForm({ listId, onClose, onAdded }: Props) {
   const { household, categories } = useHousehold();
   const { offline, reportError } = useNetwork();
   const householdId = household?.id ?? null;
-  const timeZone = household?.timezone ?? 'UTC';
+  const { timeZone } = useUserTimeZone();
+  const householdZone = household?.timezone ?? 'UTC';
 
   const [draft, setDraft] = useState<ReminderDraft>(() => emptyReminderDraft(todayInZone(new Date(), timeZone)));
   const [remind, setRemind] = useState(false);
@@ -86,7 +88,7 @@ function AddProductForm({ listId, onClose, onAdded }: Props) {
     // Validate the reminder before anything is sent.
     const now = new Date();
     if (remind) {
-      const check = buildReminderPayload({ ...draft, listId: listId ?? 'pending' }, householdId, timeZone, now);
+      const check = buildReminderPayload({ ...draft, listId: listId ?? 'pending' }, householdId, householdZone, now, timeZone);
       if (check.error !== null) return setError(check.error);
     }
 
@@ -100,7 +102,7 @@ function AddProductForm({ listId, onClose, onAdded }: Props) {
         notifyItemEvent('item_added', item.id);
       }
       if (remind) {
-        const built = buildReminderPayload({ ...draft, listId: item.list_id }, householdId, timeZone, now);
+        const built = buildReminderPayload({ ...draft, listId: item.list_id }, householdId, householdZone, now, timeZone);
         if (built.error !== null) return setError(built.error);
         await saveReminder(null, built.payload);
       }

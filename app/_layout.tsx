@@ -7,6 +7,7 @@ import { ActivityIndicator, Platform, StyleSheet, View } from 'react-native';
 import { AuthProvider, useAuth } from '@/contexts/AuthContext';
 import { HouseholdProvider, useHousehold } from '@/contexts/HouseholdContext';
 import { NetworkProvider } from '@/contexts/NetworkContext';
+import { TimeZoneProvider } from '@/contexts/TimeZoneContext';
 import { getAuthRedirect } from '@/lib/authGuard';
 import { getDocumentTitle } from '@/lib/documentTitle';
 import { colors } from '@/lib/theme';
@@ -61,7 +62,9 @@ export default function RootLayout() {
     <AuthProvider>
       <NetworkProvider>
         <HouseholdProvider>
-          <RootNavigator />
+          <TimeZoneProvider>
+            <RootNavigator />
+          </TimeZoneProvider>
         </HouseholdProvider>
       </NetworkProvider>
     </AuthProvider>

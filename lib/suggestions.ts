@@ -20,7 +20,7 @@ export const COMMON_SUGGESTIONS: readonly Suggestion[] = [
   { name: 'cleaning supplies', category: 'Cleaning', frequency: 'monthly' },
 ];
 
-export const UNIT_OPTIONS: readonly string[] = ['gallon', 'dozen', 'pack', 'bottle', 'L', 'kg'];
+export const UNIT_OPTIONS: readonly string[] = ['gallon', 'dozen', 'pack', 'bottle', 'Lbs', 'Oz', 'Kg(s)'];
 
 const key = (name: string) => name.trim().toLowerCase().replace(/\s+/g, ' ');
 

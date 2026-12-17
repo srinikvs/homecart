@@ -10,6 +10,7 @@ import { EmptyState } from '@/components/ui/EmptyState';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { useHousehold } from '@/contexts/HouseholdContext';
 import { useNetwork } from '@/contexts/NetworkContext';
+import { useUserTimeZone } from '@/contexts/TimeZoneContext';
 import { useLiveRefresh } from '@/hooks/useLiveRefresh';
 import { useScreenData } from '@/hooks/useScreenData';
 import { useTableChanges } from '@/hooks/useTableChanges';
@@ -29,7 +30,7 @@ export default function HomeScreen() {
   const { household, error: householdError, refresh } = useHousehold();
   const { offline } = useNetwork();
   const householdId = household?.id ?? null;
-  const timeZone = household?.timezone ?? 'UTC';
+  const { timeZone } = useUserTimeZone();
   const [adding, setAdding] = useState(false);
 
   const fetcher = useCallback(async () => {

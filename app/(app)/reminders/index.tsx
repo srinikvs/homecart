@@ -10,6 +10,7 @@ import { ConfirmSheet } from '@/components/ui/Sheet';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { useHousehold } from '@/contexts/HouseholdContext';
 import { useNetwork } from '@/contexts/NetworkContext';
+import { useUserTimeZone } from '@/contexts/TimeZoneContext';
 import { useLiveRefresh } from '@/hooks/useLiveRefresh';
 import { useScreenData } from '@/hooks/useScreenData';
 import { useTableChanges } from '@/hooks/useTableChanges';
@@ -17,7 +18,9 @@ import { messageOf } from '@/lib/items';
 import { getPushPermission } from '@/lib/pushNotifications';
 import { nextRunOnEnable, nextRunOnSkip, nextRunOnSnooze, scheduleFromRow } from '@/lib/reminderRows';
 import { deleteReminder, fetchReminders, patchReminder } from '@/lib/reminderStore';
+import { rowInZone } from '@/lib/scheduleZone';
 import { colors, SCREEN_PADDING, spacing, typography } from '@/lib/theme';
+import { zoneLabel } from '@/lib/timeZone';
 import type { ReminderRow } from '@/lib/types';
 
 export default function RemindersScreen() {
@@ -25,7 +28,10 @@ export default function RemindersScreen() {
   const { household, error: householdError, refresh } = useHousehold();
   const { offline, reportError } = useNetwork();
   const householdId = household?.id ?? null;
-  const timeZone = household?.timezone ?? 'UTC';
+  const { timeZone } = useUserTimeZone();
+  // Stored schedules are on the household's clock; they are shown on the user's.
+  const householdZone = household?.timezone ?? 'UTC';
+  const zone = zoneLabel(timeZone);
   const [actionError, setActionError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [deleting, setDeleting] = useState<ReminderRow | null>(null);
@@ -67,13 +73,13 @@ export default function RemindersScreen() {
       patchReminder(r.id, {
         enabled,
         // Re-enabling recomputes the next run so it never fires for a stale past occurrence.
-        ...(enabled ? { next_run: nextRunOnEnable(scheduleFromRow(r, timeZone), new Date()) } : {}),
+        ...(enabled ? { next_run: nextRunOnEnable(scheduleFromRow(r, householdZone), new Date()) } : {}),
       }),
     );
   const snooze = (r: ReminderRow, minutes: number) =>
     run(() => patchReminder(r.id, { next_run: nextRunOnSnooze(new Date(), minutes) }));
   const skip = (r: ReminderRow) =>
-    run(() => patchReminder(r.id, { next_run: nextRunOnSkip(scheduleFromRow(r, timeZone), r.next_run, new Date()) }));
+    run(() => patchReminder(r.id, { next_run: nextRunOnSkip(scheduleFromRow(r, householdZone), r.next_run, new Date()) }));
 
   const retry = () => void (householdId ? reload() : refresh());
   const add = () => router.push('/(app)/reminders/edit');
@@ -88,7 +94,7 @@ export default function RemindersScreen() {
       {pushDenied ? (
         <Banner message="Notifications are off on this phone" actionLabel="Open settings" onAction={() => void Linking.openSettings()} />
       ) : null}
-      <Text style={styles.meta}>Times shown in {timeZone}</Text>
+      {zone ? <Text style={styles.meta}>Times shown in {zone}</Text> : null}
       <ErrorBanner error={actionError} />
       <ErrorBanner error={error ?? householdError} onRetry={retry} />
     </View>
@@ -119,7 +125,7 @@ export default function RemindersScreen() {
         renderSectionHeader={({ section }) => <Text style={styles.sectionHeader}>{section.title}</Text>}
         renderItem={({ item: r }) => (
           <ReminderCard
-            reminder={r}
+            reminder={rowInZone(r, householdZone, timeZone, new Date())}
             timeZone={timeZone}
             disabled={offline || busy}
             onOpen={() => router.push({ pathname: '/(app)/reminders/edit', params: { id: r.id } })}

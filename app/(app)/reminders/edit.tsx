@@ -13,11 +13,14 @@ import { Skeleton } from '@/components/ui/Skeleton';
 import { TextField } from '@/components/ui/TextField';
 import { useHousehold } from '@/contexts/HouseholdContext';
 import { useNetwork } from '@/contexts/NetworkContext';
+import { useUserTimeZone } from '@/contexts/TimeZoneContext';
 import { ensureDefaultList, fetchLists } from '@/lib/data';
+import { isoToUsDate } from '@/lib/dates';
 import { messageOf } from '@/lib/items';
-import { buildReminderPayload, emptyReminderDraft, keepNextRun, type ReminderDraft } from '@/lib/reminderForm';
+import { buildReminderPayload, emptyReminderDraft, keepStoredSchedule, type ReminderDraft } from '@/lib/reminderForm';
 import { todayInZone } from '@/lib/reminderRows';
 import { fetchReminder, saveReminder } from '@/lib/reminderStore';
+import { rowInZone } from '@/lib/scheduleZone';
 import { colors, SCREEN_PADDING, spacing, TOUCH_TARGET, typography } from '@/lib/theme';
 import type { ReminderRow, ShoppingList } from '@/lib/types';
 
@@ -28,42 +31,46 @@ export default function ReminderEditScreen() {
   const { household, categories } = useHousehold();
   const { offline, reportError, reportSuccess } = useNetwork();
   const householdId = household?.id ?? null;
-  const timeZone = household?.timezone ?? 'UTC';
+  const { timeZone, ready: zoneReady } = useUserTimeZone();
+  const householdZone = household?.timezone ?? 'UTC';
 
   const [lists, setLists] = useState<ShoppingList[]>([]);
   const [draft, setDraft] = useState<ReminderDraft>(() => emptyReminderDraft(todayInZone(new Date(), timeZone)));
   const [ready, setReady] = useState(false);
   const [stored, setStored] = useState<ReminderRow | null>(null);
+  /** The form as filled from the stored reminder, to tell whether the schedule was edited. */
+  const [loadedDraft, setLoadedDraft] = useState<ReminderDraft | null>(null);
   const [missing, setMissing] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
-    if (!householdId) return;
+    if (!householdId || !zoneReady) return;
     try {
       const [rows, existing] = await Promise.all([fetchLists(householdId), reminderId ? fetchReminder(reminderId) : null]);
       setLists(rows);
       setStored(existing);
       setMissing(Boolean(reminderId) && !existing);
-      setDraft((d) =>
-        existing
-          ? {
-              productName: existing.product_name,
-              quantity: String(existing.quantity),
-              unit: existing.unit,
-              listId: existing.list_id,
-              categoryId: existing.category_id,
-              frequency: existing.frequency,
-              intervalDays: String(existing.interval_days ?? 14),
-              startDate: existing.start_date,
-              dayOfWeek: existing.day_of_week,
-              dayOfMonth: String(existing.day_of_month ?? 1),
-              timeOfDay: existing.time_of_day.slice(0, 5),
-              enabled: existing.enabled,
-            }
-          : { ...d, listId: d.listId ?? rows[0]?.id ?? null },
-      );
+      const shown = existing ? rowInZone(existing, householdZone, timeZone, new Date()) : null;
+      const filled: ReminderDraft | null = shown
+        ? {
+            productName: shown.product_name,
+            quantity: String(shown.quantity),
+            unit: shown.unit,
+            listId: shown.list_id,
+            categoryId: shown.category_id,
+            frequency: shown.frequency,
+            intervalDays: String(shown.interval_days ?? 14),
+            startDate: isoToUsDate(shown.start_date),
+            dayOfWeek: shown.day_of_week,
+            dayOfMonth: String(shown.day_of_month ?? 1),
+            timeOfDay: shown.time_of_day.slice(0, 5),
+            enabled: shown.enabled,
+          }
+        : null;
+      setLoadedDraft(filled);
+      setDraft((d) => filled ?? { ...d, listId: d.listId ?? rows[0]?.id ?? null });
       setReady(true);
       setLoadError(null);
       reportSuccess();
@@ -71,7 +78,7 @@ export default function ReminderEditScreen() {
       reportError(e);
       setLoadError(messageOf(e, 'Could not load the reminder'));
     }
-  }, [householdId, reminderId, reportError, reportSuccess]);
+  }, [householdId, reminderId, householdZone, timeZone, zoneReady, reportError, reportSuccess]);
 
   useEffect(() => {
     void (async () => {
@@ -85,13 +92,13 @@ export default function ReminderEditScreen() {
     if (!householdId) return;
     setError(null);
     // Validate before creating the shared list, so a bad form writes nothing.
-    const check = buildReminderPayload({ ...draft, listId: draft.listId ?? 'pending' }, householdId, timeZone, new Date());
+    const check = buildReminderPayload({ ...draft, listId: draft.listId ?? 'pending' }, householdId, householdZone, new Date(), timeZone);
     if (check.error !== null) return setError(check.error);
     setBusy(true);
     try {
       const listId = draft.listId ?? (await ensureDefaultList(householdId)).id;
       const payload = { ...check.payload, list_id: listId };
-      await saveReminder(reminderId, stored ? keepNextRun(stored, payload) : payload);
+      await saveReminder(reminderId, stored && loadedDraft ? keepStoredSchedule(stored, loadedDraft, draft, payload) : payload);
       leave();
     } catch (e) {
       reportError(e);

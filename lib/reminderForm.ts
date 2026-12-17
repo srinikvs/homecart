@@ -5,7 +5,9 @@ import {
   type Frequency,
   type Schedule,
 } from '../supabase/functions/_shared/reminders.ts';
+import { isoToUsDate, usDateError, usToIsoDate } from './dates.ts';
 import { nextRunOnEnable } from './reminderRows.ts';
+import { convertSchedule } from './scheduleZone.ts';
 import type { ReminderRow } from './types.ts';
 
 export type ReminderDraft = {
@@ -16,6 +18,7 @@ export type ReminderDraft = {
   categoryId: string | null;
   frequency: Frequency;
   intervalDays: string;
+  /** As typed: MM/DD/YYYY. */
   startDate: string;
   dayOfWeek: number | null;
   dayOfMonth: string;
@@ -33,7 +36,7 @@ export function emptyReminderDraft(startDate: string): ReminderDraft {
     categoryId: null,
     frequency: 'weekly',
     intervalDays: '14',
-    startDate,
+    startDate: isoToUsDate(startDate),
     dayOfWeek: d.dayOfWeek ?? 0,
     dayOfMonth: '1',
     timeOfDay: d.timeOfDay,
@@ -68,26 +71,63 @@ export function keepNextRun(stored: Omit<ReminderPayload, 'household_id'> & { ho
   return unchanged && stored.next_run ? { ...next, next_run: stored.next_run } : next;
 }
 
-/** Validates the form and builds the row to store. */
-export function buildReminderPayload(draft: ReminderDraft, householdId: string, timezone: string, now: Date): Result {
+const DRAFT_SCHEDULE_KEYS = ['frequency', 'intervalDays', 'startDate', 'dayOfWeek', 'dayOfMonth', 'timeOfDay'] as const;
+
+/**
+ * When the user did not touch the schedule, keeps the stored columns, so an unrelated edit
+ * never moves a reminder (converting between zones again could, after a clock change).
+ */
+export function keepStoredSchedule(
+  stored: ReminderRow,
+  loaded: ReminderDraft,
+  draft: ReminderDraft,
+  next: ReminderPayload,
+): ReminderPayload {
+  if (!DRAFT_SCHEDULE_KEYS.every((key) => loaded[key] === draft[key])) return next;
+  return keepNextRun(stored, {
+    ...next,
+    frequency: stored.frequency,
+    interval_days: stored.interval_days,
+    start_date: stored.start_date,
+    day_of_week: stored.day_of_week,
+    day_of_month: stored.day_of_month,
+    time_of_day: stored.time_of_day,
+  });
+}
+
+/**
+ * Validates the form and builds the row to store. The form's date and time are on the
+ * `inputZone` clock (the user's); the row is written on the `timezone` clock (the household's).
+ */
+export function buildReminderPayload(
+  draft: ReminderDraft,
+  householdId: string,
+  timezone: string,
+  now: Date,
+  inputZone: string = timezone,
+): Result {
   const quantity = parseQuantity(draft.quantity);
   if (!draft.productName.trim()) return fail('Product name is required');
   if (quantity === null) return fail('Enter a quantity greater than 0');
   if (!draft.listId) return fail('Choose a list');
+
+  const startDate = usToIsoDate(draft.startDate);
+  if (startDate === null) return fail(usDateError(draft.startDate) as string);
 
   const usesWeekday = draft.frequency === 'weekly' || draft.frequency === 'biweekly';
   const usesMonthDay = draft.frequency === 'monthly' || draft.frequency === 'quarterly';
   const schedule: Schedule = {
     frequency: draft.frequency,
     intervalDays: draft.frequency === 'custom' ? Number(draft.intervalDays) : null,
-    startDate: draft.startDate.trim(),
+    startDate,
     dayOfWeek: usesWeekday ? draft.dayOfWeek : null,
     dayOfMonth: usesMonthDay ? Number(draft.dayOfMonth) : null,
     timeOfDay: draft.timeOfDay.trim(),
-    timezone,
+    timezone: inputZone,
   };
-  const problem = validateSchedule(schedule);
+  const problem = validateSchedule(schedule) ?? validateSchedule({ ...schedule, timezone });
   if (problem) return fail(problem);
+  const stored = convertSchedule(schedule, inputZone, timezone, now);
 
   return {
     error: null,
@@ -100,10 +140,10 @@ export function buildReminderPayload(draft: ReminderDraft, householdId: string, 
       category_id: draft.categoryId,
       frequency: schedule.frequency,
       interval_days: schedule.intervalDays ?? null,
-      start_date: schedule.startDate,
-      day_of_week: schedule.dayOfWeek ?? null,
-      day_of_month: schedule.dayOfMonth ?? null,
-      time_of_day: schedule.timeOfDay,
+      start_date: stored.startDate,
+      day_of_week: stored.dayOfWeek ?? null,
+      day_of_month: stored.dayOfMonth ?? null,
+      time_of_day: stored.timeOfDay,
       enabled: draft.enabled,
       next_run: draft.enabled ? nextRunOnEnable(schedule, now) : null,
     },

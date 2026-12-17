@@ -1,11 +1,14 @@
+import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { Chip } from '@/components/ui/Chip';
 import { TextField } from '@/components/ui/TextField';
+import { maskDateInput, usDateError } from '@/lib/dates';
 import { WEEKDAYS } from '@/lib/format';
 import { withFrequency, type ReminderDraft } from '@/lib/reminderForm';
 import { FREQUENCIES, FREQUENCY_LABELS } from '@/lib/reminders';
 import { colors, spacing, typography } from '@/lib/theme';
+import { zoneLabel } from '@/lib/timeZone';
 
 type Props = { draft: ReminderDraft; timeZone: string; onChange: (next: ReminderDraft) => void };
 
@@ -13,6 +16,10 @@ type Props = { draft: ReminderDraft; timeZone: string; onChange: (next: Reminder
 export function ScheduleFields({ draft, timeZone, onChange }: Props) {
   const showWeekday = draft.frequency === 'weekly' || draft.frequency === 'biweekly';
   const showMonthDay = draft.frequency === 'monthly' || draft.frequency === 'quarterly';
+  const [dateLeft, setDateLeft] = useState(false);
+  // No error while the date is still being typed.
+  const dateError = dateLeft || draft.startDate.length >= 10 ? usDateError(draft.startDate) : null;
+  const zone = zoneLabel(timeZone);
 
   return (
     <>
@@ -53,13 +60,16 @@ export function ScheduleFields({ draft, timeZone, onChange }: Props) {
       ) : null}
 
       <TextField
-        label="Start date (YYYY-MM-DD)"
-        autoCapitalize="none"
+        label="Start date (MM/DD/YYYY)"
+        placeholder="MM/DD/YYYY"
+        keyboardType="numbers-and-punctuation"
         value={draft.startDate}
-        onChangeText={(startDate) => onChange({ ...draft, startDate })}
+        onChangeText={(text) => onChange({ ...draft, startDate: maskDateInput(text, draft.startDate) })}
+        onBlur={() => setDateLeft(true)}
+        error={dateError}
       />
       <TextField
-        label={`Notification time (24h HH:MM, ${timeZone})`}
+        label={`Notification time (24h HH:MM${zone ? `, ${zone}` : ''})`}
         autoCapitalize="none"
         value={draft.timeOfDay}
         onChangeText={(timeOfDay) => onChange({ ...draft, timeOfDay })}

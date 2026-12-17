@@ -2,7 +2,44 @@ Draft. Do not merge without Veera.
 
 # KAN-59: HomeCart consumer UI on the KAN-43 backend
 
-UI only. No changes under `supabase/` (migrations, tests, functions). Nothing was applied, deployed or built with EAS.
+UI, plus one new migration file in fix 5 that is **not applied**. No changes to Supabase functions or existing migrations. Nothing was deployed or built with EAS.
+
+## Fix 5: date format, time zone, unit presets
+
+Requested by Veera on 2026-12-17.
+
+**Dates**
+
+- The reminder start date is entered and shown as MM/DD/YYYY, with slashes added while typing. Impossible dates (such as 02/30/2027) show an inline error.
+- The database still stores YYYY-MM-DD (`lib/dates.ts`). Short labels such as "Dec 21" are unchanged.
+
+**Time zone**
+
+- Detected with `expo-localization` on phones and `Intl` on web. It is saved to `profiles.timezone` at first sign-in only if nothing is saved. Family & Settings has an editable "Time zone" field (real IANA names only).
+- The zone used is: saved, then device, then household, then UTC internally. The reminder form and list never print "UTC".
+- Reminder times are typed and shown on the user's clock, on the reminder screens, Add product and Home. History and purchase times still use the household zone.
+
+**How user and household time zones interact**
+
+- Stored reminders (`start_date`, `time_of_day`, day fields) stay on the **household** clock, because the `process-reminders` function computes repeats from `households.timezone` and was not changed. The app converts on the way in and out.
+- Existing reminders are not rewritten. Editing a reminder without touching its schedule keeps the stored schedule and next run.
+- The owner-only household time zone control is kept. Family & Settings still shows its value, including "UTC".
+
+**Known limitations**
+
+- **Repeats can move by an hour.** The first run is at the user's local time. Later runs follow the household clock, so if the two zones change clocks differently (for example household `UTC`, user in New York), a 9:00 reminder set in winter fires at 10:00 after the spring change. The app then shows 10:00.
+  - Workaround: the owner sets the household time zone to the family's zone before creating reminders. Changing it later also moves existing reminders from their following runs, so check them.
+  - Full fix (not in this PR): store a time zone per reminder and use it in `process-reminders`.
+- When the conversion crosses midnight, monthly reminders on days 2-30 can be a day off in months shorter than the chosen day.
+- Household members can read each other's saved time zone (existing `profiles` read policy). Only the user can change their own.
+
+**Migration (NOT applied):** `supabase/migrations/20251217130000_profile_timezone.sql` adds a nullable `profiles.timezone` with a format check. ITE runs `homecart-migrate-dev` only after Veera approves. Until then the app does not crash: it uses the detected device zone, and saving a zone says it is not available yet.
+
+**Units:** presets are now gallon, dozen, pack, bottle, Lbs, Oz, Kg(s). The custom unit field stays. Stored units are not changed; an existing "L" or "kg" item still shows its unit with no chip selected.
+
+**Build:** `expo-localization` is a new native module (added to `app.config.ts` plugins), so phones need a new development or preview build.
+
+**Results:** `npm test` 291/291 (25 new in `__tests__/kan59Fix5.test.mjs`), typecheck and lint clean, web export succeeds. Not run on a device or browser; Android export not re-run. The Expo versioned docs were not fetched (the request was denied); APIs were checked against the installed packages.
 
 ## Summary
 

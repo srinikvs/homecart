@@ -14,6 +14,7 @@ import { TextField } from '@/components/ui/TextField';
 import { useAuth } from '@/contexts/AuthContext';
 import { useHousehold } from '@/contexts/HouseholdContext';
 import { useNetwork } from '@/contexts/NetworkContext';
+import { useUserTimeZone } from '@/contexts/TimeZoneContext';
 import { useScreenData } from '@/hooks/useScreenData';
 import { fetchMembers } from '@/lib/data';
 import { updateHouseholdTimezone } from '@/lib/household';
@@ -23,6 +24,7 @@ import { isValidTimeZone } from '@/lib/reminders';
 import { can, type Capability } from '@/lib/roles';
 import { supabase } from '@/lib/supabase';
 import { CARD_GAP, colors, SCREEN_PADDING, spacing, TOUCH_TARGET, typography } from '@/lib/theme';
+import { normalizeTimeZone } from '@/lib/timeZone';
 import type { HouseholdMember } from '@/lib/types';
 
 type Confirm = { kind: 'remove'; member: HouseholdMember; name: string } | { kind: 'delete' };
@@ -34,6 +36,7 @@ export default function FamilyScreen() {
   const { offline, reportError } = useNetwork();
   const householdId = household?.id ?? null;
   const userId = user?.id ?? '';
+  const { timeZone, save: saveTimeZone } = useUserTimeZone();
 
   const fetcher = useCallback(async () => {
     const members = await fetchMembers(householdId as string);
@@ -44,6 +47,7 @@ export default function FamilyScreen() {
 
   const [nameDraft, setNameDraft] = useState<string | null>(null);
   const [zoneDraft, setZoneDraft] = useState<string | null>(null);
+  const [myZoneDraft, setMyZoneDraft] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<Confirm | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
@@ -81,6 +85,17 @@ export default function FamilyScreen() {
       setMessage('Display name saved');
     });
 
+  const saveMyZone = () =>
+    run(async () => {
+      const zone = normalizeTimeZone(myZoneDraft);
+      if (!zone) return setActionError('Unknown time zone (use e.g. America/Chicago)');
+      if (!(await saveTimeZone(zone))) {
+        return setActionError("Saving your time zone is not available yet. This device's time zone is used.");
+      }
+      setMyZoneDraft(null);
+      setMessage('Your time zone is saved');
+    });
+
   const saveZone = () =>
     ownerOnly('editHouseholdSettings', async () => {
       const zone = (zoneDraft ?? '').trim();
@@ -89,7 +104,7 @@ export default function FamilyScreen() {
       await updateHouseholdTimezone(householdId, zone);
       await refresh();
       setZoneDraft(null);
-      setMessage('Time zone saved. Reminders update the next time they are saved or re-enabled.');
+      setMessage('Household time zone saved. Repeating reminders follow it after their next run; check their times.');
     });
 
   const removeMember = (member: HouseholdMember) =>
@@ -133,7 +148,8 @@ export default function FamilyScreen() {
         ) : (
           <>
             <Card title={household.name}>
-              <Text style={styles.meta}>Time zone: {household.timezone}</Text>
+              <Text style={styles.meta}>Household time zone: {household.timezone}</Text>
+              <Text style={styles.meta}>Reminders repeat on this clock. Times are shown in your own time zone.</Text>
               {can(role, 'editHouseholdSettings') ? (
                 <>
                   <TextField
@@ -191,6 +207,20 @@ export default function FamilyScreen() {
           {user?.email ? <Text style={styles.meta}>{user.email}</Text> : null}
           <TextField label="Display name" value={nameDraft ?? myName} onChangeText={setNameDraft} />
           <Button label="Save name" variant="secondary" busy={busy} disabled={offline || nameDraft === null} onPress={() => void saveName()} />
+          <TextField
+            label="Time zone"
+            autoCapitalize="none"
+            autoCorrect={false}
+            value={myZoneDraft ?? timeZone}
+            onChangeText={setMyZoneDraft}
+          />
+          <Button
+            label="Save my time zone"
+            variant="secondary"
+            busy={busy}
+            disabled={offline || myZoneDraft === null}
+            onPress={() => void saveMyZone()}
+          />
           <Button label="Sign out" variant="text" onPress={() => void signOut()} />
         </Card>
 
