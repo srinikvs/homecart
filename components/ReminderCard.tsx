@@ -1,7 +1,7 @@
 import { Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 
 import { Button } from '@/components/ui/Button';
-import { formatWhen } from '@/lib/format';
+import { formatUsDateTime } from '@/lib/format';
 import { formatQuantity } from '@/lib/itemMerge';
 import { describeSchedule } from '@/lib/reminderRows';
 import { FREQUENCY_LABELS, SNOOZE_OPTIONS_MINUTES } from '@/lib/reminders';
@@ -32,7 +32,7 @@ export function ReminderCard({ reminder: r, timeZone, disabled, ...actions }: Pr
             {formatQuantity(r.quantity, r.unit)} · {frequency}
           </Text>
           <Text style={styles.meta}>{describeSchedule(r)}</Text>
-          <Text style={styles.meta}>{r.enabled && r.next_run ? `Next: ${formatWhen(r.next_run, timeZone)}` : 'Off'}</Text>
+          <Text style={styles.meta}>{r.enabled && r.next_run ? `Next: ${formatUsDateTime(r.next_run, timeZone)}` : 'Off'}</Text>
         </Pressable>
         <Switch
           accessibilityLabel={`${r.product_name} reminder enabled`}

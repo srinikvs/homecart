@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
-import { formatTimeOfDay } from '../lib/format.ts';
+import { formatTimeOfDay, formatUsDateTime } from '../lib/format.ts';
 import {
   describeSchedule,
   nextRunOnEnable,
@@ -53,4 +54,18 @@ test('AC14: skip moves past the pending occurrence; with a stale next_run it ski
   assert.equal(nextRunOnSkip(schedule, '2026-12-20T15:00:00.000Z', now), '2026-12-27T15:00:00.000Z');
   assert.equal(nextRunOnSkip(schedule, null, now), '2026-12-20T15:00:00.000Z');
   assert.equal(nextRunOnSkip(schedule, '2026-12-01T15:00:00.000Z', now), '2026-12-20T15:00:00.000Z');
+});
+
+test('UI-16 the Reminders list shows the next run as MM/DD/YYYY in the viewer\'s time zone', () => {
+  // 14:30 UTC is 9:30 AM in New York (EST) and 8:00 PM in Kolkata.
+  assert.equal(formatUsDateTime('2026-12-24T14:30:00Z', 'America/New_York'), '12/24/2026, 9:30 AM');
+  assert.equal(formatUsDateTime('2026-12-24T14:30:00Z', 'Asia/Kolkata'), '12/24/2026, 8:00 PM');
+  // Late evening in New York is already the next day in UTC; the date follows the viewer's zone.
+  assert.equal(formatUsDateTime('2027-01-01T03:00:00Z', 'America/New_York'), '12/31/2026, 10:00 PM');
+  assert.equal(formatUsDateTime('2026-07-04T13:05:00Z', 'Not/AZone'), '07/04/2026, 1:05 PM');
+  assert.equal(formatUsDateTime(null, 'UTC'), '');
+  assert.equal(formatUsDateTime('not a date', 'UTC'), '');
+  const card = readFileSync(new URL('../components/ReminderCard.tsx', import.meta.url), 'utf8');
+  assert.match(card, /`Next: \$\{formatUsDateTime\(r\.next_run, timeZone\)\}`/);
+  assert.doesNotMatch(card, /formatWhen/);
 });
