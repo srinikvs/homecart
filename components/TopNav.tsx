@@ -3,7 +3,7 @@ import { type ReactNode, useRef } from 'react';
 import { Pressable, ScrollView, type ScrollViewInstance, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { type ScreenNavigation, selectTab, TABS, type TabsNavigation } from '@/lib/tabs';
+import { type ScreenNavigationWithParent, selectTab, tabNavigators, TABS } from '@/lib/tabs';
 import { colors, spacing, TOUCH_TARGET, typography } from '@/lib/theme';
 
 type BarProps = { activeTab: string; headerShown: boolean; onSelect: (name: string) => void };
@@ -47,13 +47,12 @@ type ScreenLayoutProps = { options: { headerShown?: boolean }; navigation: unkno
 
 /**
  * Puts the top navigation between a screen's header and its content. `tab` is the tab the screen
- * belongs to. Screens inside a tab's stack switch tabs through the parent navigator.
+ * belongs to. `inStack` is true for screens inside a tab's stack, which switch tabs through the
+ * parent navigator; tab screens switch with their own navigation.
  */
-export function TopNavLayout({ tab, options, navigation, children }: ScreenLayoutProps & { tab: string }) {
+export function TopNavLayout({ tab, inStack = false, options, navigation, children }: ScreenLayoutProps & { tab: string; inStack?: boolean }) {
   const insets = useSafeAreaInsets();
-  const screen = navigation as ScreenNavigation & TabsNavigation & { getParent: () => TabsNavigation | undefined };
-  // Only stack screens have popToTop; a tab screen's own navigation already switches tabs.
-  const tabs = screen.popToTop ? (screen.getParent() ?? screen) : screen;
+  const { tabs, screen } = tabNavigators(navigation as ScreenNavigationWithParent, inStack);
 
   return (
     // No bottom bar any more, so the screen itself clears the home indicator.
@@ -67,7 +66,7 @@ export function TopNavLayout({ tab, options, navigation, children }: ScreenLayou
 /** `screenLayout` for the stack inside a tab. */
 export const topNavLayout = (tab: string) =>
   function StackScreenLayout(props: ScreenLayoutProps) {
-    return <TopNavLayout tab={tab} {...props} />;
+    return <TopNavLayout tab={tab} inStack {...props} />;
   };
 
 const styles = StyleSheet.create({
