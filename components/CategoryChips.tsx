@@ -1,7 +1,8 @@
 import { ScrollView, StyleSheet } from 'react-native';
 
-import { Chip } from '@/components/Chip';
+import { Chip } from '@/components/ui/Chip';
 import type { Category } from '@/lib/categories';
+import { spacing } from '@/lib/theme';
 
 type Props = {
   categories: readonly Category[];
@@ -22,4 +23,4 @@ export function CategoryChips({ categories, selectedId, onSelect, allowAll = fal
   );
 }
 
-const styles = StyleSheet.create({ row: { gap: 8, paddingVertical: 4 } });
+const styles = StyleSheet.create({ row: { gap: spacing.sm, paddingVertical: spacing.xs } });

@@ -1,10 +1,10 @@
 import { Pressable, StyleSheet, Text } from 'react-native';
 
-import { colors, TOUCH_TARGET } from '@/lib/theme';
+import { colors, radius, spacing, TOUCH_TARGET, typography } from '@/lib/theme';
 
 type Props = { label: string; selected: boolean; onPress: () => void };
 
-/** Selectable pill used for categories, status filters and frequency pickers. */
+/** Selectable chip for categories, filters, units and frequency pickers. */
 export function Chip({ label, selected, onPress }: Props) {
   return (
     <Pressable
@@ -20,15 +20,17 @@ export function Chip({ label, selected, onPress }: Props) {
 
 const styles = StyleSheet.create({
   chip: {
-    minHeight: TOUCH_TARGET - 8,
+    minHeight: TOUCH_TARGET,
+    minWidth: TOUCH_TARGET,
+    alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 14,
-    borderRadius: 24,
+    paddingHorizontal: spacing.md,
+    borderRadius: radius.input,
     borderWidth: 1,
     borderColor: colors.border,
-    backgroundColor: colors.white,
+    backgroundColor: colors.background,
   },
-  selected: { backgroundColor: colors.primary, borderColor: colors.primary },
-  label: { color: colors.text, fontSize: 15 },
-  selectedLabel: { color: colors.white, fontWeight: '600' },
+  selected: { backgroundColor: colors.primaryLight, borderColor: colors.primary },
+  label: { ...typography.caption, color: colors.text },
+  selectedLabel: { color: colors.primary, fontWeight: '600' },
 });

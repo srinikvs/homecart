@@ -1,6 +1,8 @@
 import { Link, Stack } from 'expo-router';
 import { StyleSheet, Text, View } from 'react-native';
 
+import { colors, spacing, typography } from '@/lib/theme';
+
 // Unknown URLs show this screen for everyone, signed in or not (KAN-48).
 export default function NotFoundScreen() {
   return (
@@ -22,11 +24,11 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    padding: 24,
-    gap: 12,
-    backgroundColor: '#f4f6f8',
+    padding: spacing.xl,
+    gap: spacing.md,
+    backgroundColor: colors.background,
   },
-  title: { fontSize: 24, fontWeight: '700', color: '#111' },
-  body: { fontSize: 16, color: '#555', textAlign: 'center' },
-  link: { fontSize: 16, color: '#0b6e4f', fontWeight: '600', marginTop: 8 },
+  title: { ...typography.title, color: colors.text },
+  body: { ...typography.body, color: colors.textMuted, textAlign: 'center' },
+  link: { ...typography.body, color: colors.primary, fontWeight: '600', marginTop: spacing.sm },
 });

@@ -1,101 +1,121 @@
-import { Link } from 'expo-router';
+import { Link, type Href } from 'expo-router';
 import { useState, type ReactNode } from 'react';
-import {
-  ActivityIndicator,
-  KeyboardAvoidingView,
-  Platform,
-  Pressable,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
+import { Image, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { ErrorText } from '@/components/ErrorText';
+import { SocialButtons } from '@/components/SocialButtons';
+import { OfflineBanner } from '@/components/ui/Banner';
+import { Button } from '@/components/ui/Button';
+import { TextField } from '@/components/ui/TextField';
+import { useAuth } from '@/contexts/AuthContext';
+import { useNetwork } from '@/contexts/NetworkContext';
+import { userMessage } from '@/lib/errorText';
+import { OFFLINE_MESSAGE } from '@/lib/messages';
+import { colors, SCREEN_PADDING, spacing, TOUCH_TARGET, typography } from '@/lib/theme';
 import { validateCredentials, type CredentialErrors } from '@/lib/validation';
 
 type Props = {
   title: string;
-  subtitle?: string;
   submitLabel: string;
-  onSubmit: (email: string, password: string) => Promise<void>;
+  /** Resolves with a message to show (e.g. "check your email"), or nothing. */
+  onSubmit: (email: string, password: string) => Promise<string | void>;
   footer?: ReactNode;
 };
 
-export function AuthScreen({ title, subtitle, submitLabel, onSubmit, footer }: Props) {
+type Busy = 'email' | 'google' | 'apple' | null;
+
+/** Logo, email and password form, and the Google / Apple buttons. */
+export function AuthScreen({ title, submitLabel, onSubmit, footer }: Props) {
+  const { notice, signInWithGoogle, signInWithApple } = useAuth();
+  const { offline, reportError, reportSuccess } = useNetwork();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [info, setInfo] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<CredentialErrors>({});
-  const [submitting, setSubmitting] = useState(false);
+  const [busy, setBusy] = useState<Busy>(null);
 
-  async function handleSubmit() {
+  async function run(kind: Exclude<Busy, null>, action: () => Promise<string | void>) {
     setError(null);
-    const validation = validateCredentials(email, password);
-    setFieldErrors(validation.errors);
-    if (!validation.valid) return;
-
-    setSubmitting(true);
+    setInfo(null);
+    setBusy(kind);
     try {
-      await onSubmit(email.trim(), password);
+      const message = await action();
+      reportSuccess();
+      if (message) setInfo(message);
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Something went wrong');
+      reportError(e);
+      setError(userMessage(e, 'Something went wrong. Please try again.'));
     } finally {
-      setSubmitting(false);
+      setBusy(null);
     }
   }
 
-  return (
-    <KeyboardAvoidingView
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      style={styles.container}
-    >
-      <View style={styles.card}>
-        <Text style={styles.title}>{title}</Text>
-        {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
+  function submit() {
+    // Empty or malformed input shows a message and sends no request.
+    const validation = validateCredentials(email, password);
+    setFieldErrors(validation.errors);
+    if (!validation.valid || busy !== null) return;
+    if (offline) return setError(OFFLINE_MESSAGE);
+    void run('email', () => onSubmit(email.trim(), password));
+  }
 
-        <TextInput
+  return (
+    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.screen}>
+      <OfflineBanner onRetry={() => setError(null)} />
+      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+        <View style={styles.brand}>
+          <Image accessibilityLabel="HomeCart logo" source={require('@/assets/icon.png')} style={styles.logo} />
+          <Text style={styles.title}>{title}</Text>
+          <Text style={styles.tagline}>Shared lists for your household</Text>
+        </View>
+        {notice ? (
+          <Text accessibilityRole="alert" style={styles.notice}>
+            {notice}
+          </Text>
+        ) : null}
+
+        <TextField
+          label="Email"
           autoCapitalize="none"
           autoComplete="email"
           keyboardType="email-address"
-          placeholder="Email"
-          style={[styles.input, fieldErrors.email && styles.inputInvalid]}
           value={email}
           onChangeText={setEmail}
+          error={fieldErrors.email}
         />
-        {fieldErrors.email ? <ErrorText>{fieldErrors.email}</ErrorText> : null}
-        <TextInput
+        <TextField
+          label="Password"
           autoCapitalize="none"
           autoComplete="password"
-          placeholder="Password"
           secureTextEntry
-          style={[styles.input, fieldErrors.password && styles.inputInvalid]}
           value={password}
           onChangeText={setPassword}
+          error={fieldErrors.password}
+          onSubmitEditing={submit}
         />
-        {fieldErrors.password ? <ErrorText>{fieldErrors.password}</ErrorText> : null}
-
         {error ? <ErrorText>{error}</ErrorText> : null}
-
-        <Pressable
-          disabled={submitting}
-          style={[styles.button, submitting && styles.buttonDisabled]}
-          onPress={handleSubmit}
-        >
-          {submitting ? (
-            <ActivityIndicator color="#fff" />
-          ) : (
-            <Text style={styles.buttonText}>{submitLabel}</Text>
-          )}
-        </Pressable>
-
+        {info ? <Text style={styles.info}>{info}</Text> : null}
+        <Button label={submitLabel} busy={busy === 'email'} disabled={busy !== null} onPress={submit} />
         {footer}
-      </View>
+
+        <View style={styles.divider}>
+          <View style={styles.line} />
+          <Text style={styles.tagline}>or</Text>
+          <View style={styles.line} />
+        </View>
+        <SocialButtons
+          busy={busy === 'google'}
+          disabled={busy !== null || offline}
+          onGoogle={() => void run('google', signInWithGoogle)}
+          onApple={() => void run('apple', signInWithApple)}
+        />
+      </ScrollView>
     </KeyboardAvoidingView>
   );
 }
 
-export function AuthLink({ href, children }: { href: string; children: string }) {
+export function AuthLink({ href, children }: { href: Href; children: string }) {
   return (
     <Link href={href} style={styles.link}>
       {children}
@@ -104,59 +124,23 @@ export function AuthLink({ href, children }: { href: string; children: string })
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
+  screen: { flex: 1, backgroundColor: colors.background },
+  content: {
+    flexGrow: 1,
     justifyContent: 'center',
-    padding: 24,
-    backgroundColor: '#f4f6f8',
-  },
-  card: {
     width: '100%',
     maxWidth: 420,
     alignSelf: 'center',
-    backgroundColor: '#fff',
-    borderRadius: 12,
-    padding: 20,
-    gap: 12,
+    padding: SCREEN_PADDING,
+    gap: spacing.md,
   },
-  title: {
-    fontSize: 24,
-    fontWeight: '700',
-    color: '#111',
-  },
-  subtitle: {
-    color: '#555',
-    marginBottom: 4,
-  },
-  input: {
-    borderWidth: 1,
-    borderColor: '#d0d7de',
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    fontSize: 16,
-  },
-  button: {
-    backgroundColor: '#0b6e4f',
-    borderRadius: 8,
-    paddingVertical: 12,
-    alignItems: 'center',
-    marginTop: 4,
-  },
-  buttonDisabled: {
-    opacity: 0.7,
-  },
-  buttonText: {
-    color: '#fff',
-    fontWeight: '600',
-    fontSize: 16,
-  },
-  inputInvalid: {
-    borderColor: '#b42318',
-  },
-  link: {
-    color: '#0b6e4f',
-    textAlign: 'center',
-    marginTop: 8,
-  },
+  brand: { alignItems: 'center', gap: spacing.sm },
+  logo: { width: 72, height: 72, borderRadius: spacing.lg },
+  title: { ...typography.display, color: colors.text, textAlign: 'center' },
+  tagline: { ...typography.caption, color: colors.textMuted },
+  notice: { ...typography.body, color: colors.warning, textAlign: 'center' },
+  info: { ...typography.caption, color: colors.primary },
+  divider: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  line: { flex: 1, height: StyleSheet.hairlineWidth, backgroundColor: colors.border },
+  link: { ...typography.body, color: colors.primary, textAlign: 'center', minHeight: TOUCH_TARGET, paddingVertical: spacing.md },
 });

@@ -1,59 +1,70 @@
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { ActivityIndicator, FlatList, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
+import { Linking, SectionList, StyleSheet, Text, View } from 'react-native';
 
-import { ErrorText } from '@/components/ErrorText';
+import { ReminderCard } from '@/components/ReminderCard';
+import { Banner, ErrorBanner, OfflineBanner } from '@/components/ui/Banner';
+import { Button } from '@/components/ui/Button';
+import { EmptyState } from '@/components/ui/EmptyState';
+import { ConfirmSheet } from '@/components/ui/Sheet';
+import { Skeleton } from '@/components/ui/Skeleton';
 import { useHousehold } from '@/contexts/HouseholdContext';
-import { formatWhen } from '@/lib/format';
+import { useNetwork } from '@/contexts/NetworkContext';
+import { useUserTimeZone } from '@/contexts/TimeZoneContext';
+import { useLiveRefresh } from '@/hooks/useLiveRefresh';
+import { useScreenData } from '@/hooks/useScreenData';
+import { useTableChanges } from '@/hooks/useTableChanges';
 import { messageOf } from '@/lib/items';
-import {
-  describeSchedule,
-  nextRunOnEnable,
-  nextRunOnSkip,
-  nextRunOnSnooze,
-  scheduleFromRow,
-} from '@/lib/reminderRows';
-import { SNOOZE_OPTIONS_MINUTES } from '@/lib/reminders';
+import { getPushPermission } from '@/lib/pushNotifications';
+import { nextRunOnEnable, nextRunOnSkip, nextRunOnSnooze, scheduleFromRow } from '@/lib/reminderRows';
 import { deleteReminder, fetchReminders, patchReminder } from '@/lib/reminderStore';
-import { colors, TOUCH_TARGET } from '@/lib/theme';
+import { rowInZone } from '@/lib/scheduleZone';
+import { colors, SCREEN_PADDING, spacing, typography } from '@/lib/theme';
+import { zoneLabel } from '@/lib/timeZone';
 import type { ReminderRow } from '@/lib/types';
-
-const SNOOZE_LABELS: Readonly<Record<number, string>> = { 60: '1 hour', 180: '3 hours', 1440: 'Tomorrow' };
 
 export default function RemindersScreen() {
   const router = useRouter();
-  const { household, loading: householdLoading } = useHousehold();
-  const timeZone = household?.timezone ?? 'UTC';
-  const [reminders, setReminders] = useState<ReminderRow[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const { household, error: householdError, refresh } = useHousehold();
+  const { offline, reportError } = useNetwork();
   const householdId = household?.id ?? null;
+  const { timeZone } = useUserTimeZone();
+  // Stored schedules are on the household's clock; they are shown on the user's.
+  const householdZone = household?.timezone ?? 'UTC';
+  const zone = zoneLabel(timeZone);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [deleting, setDeleting] = useState<ReminderRow | null>(null);
+  const [pushDenied, setPushDenied] = useState(false);
 
-  const load = useCallback(async () => {
-    if (!householdId) return;
-    try {
-      setReminders(await fetchReminders(householdId));
-      setError(null);
-    } catch (e) {
-      setError(messageOf(e, 'Failed to load reminders'));
-    } finally {
-      setLoading(false);
-    }
-  }, [householdId]);
+  const fetcher = useCallback(() => fetchReminders(householdId as string), [householdId]);
+  const { data, error, reload } = useScreenData(householdId ? fetcher : null, 'Could not load reminders');
+  const changed = useCallback(() => void reload(), [reload]);
+  useTableChanges('reminders', changed);
+  // Also re-checks membership: household_members may not be published either.
+  const poll = useCallback(() => {
+    void reload();
+    void refresh();
+  }, [reload, refresh]);
+  useLiveRefresh(poll);
 
   useFocusEffect(
     useCallback(() => {
-      void load();
-    }, [load]),
+      void getPushPermission().then((permission) => setPushDenied(permission === 'denied'));
+    }, []),
   );
 
   async function run(action: () => Promise<void>) {
-    setError(null);
+    setActionError(null);
+    setBusy(true);
     try {
       await action();
-      await load();
+      await reload();
     } catch (e) {
-      setError(messageOf(e, 'Could not update reminder'));
+      reportError(e);
+      setActionError(messageOf(e, 'Could not update the reminder'));
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -62,90 +73,85 @@ export default function RemindersScreen() {
       patchReminder(r.id, {
         enabled,
         // Re-enabling recomputes the next run so it never fires for a stale past occurrence.
-        ...(enabled ? { next_run: nextRunOnEnable(scheduleFromRow(r, timeZone), new Date()) } : {}),
+        ...(enabled ? { next_run: nextRunOnEnable(scheduleFromRow(r, householdZone), new Date()) } : {}),
       }),
     );
   const snooze = (r: ReminderRow, minutes: number) =>
     run(() => patchReminder(r.id, { next_run: nextRunOnSnooze(new Date(), minutes) }));
   const skip = (r: ReminderRow) =>
-    run(() => patchReminder(r.id, { next_run: nextRunOnSkip(scheduleFromRow(r, timeZone), r.next_run, new Date()) }));
+    run(() => patchReminder(r.id, { next_run: nextRunOnSkip(scheduleFromRow(r, householdZone), r.next_run, new Date()) }));
 
-  if (householdLoading || loading) {
-    return (
-      <View style={styles.centered}>
-        <ActivityIndicator size="large" color={colors.primary} />
-      </View>
-    );
-  }
+  const retry = () => void (householdId ? reload() : refresh());
+  const add = () => router.push('/(app)/reminders/edit');
+  const sections = [
+    { title: 'Enabled', data: (data ?? []).filter((r) => r.enabled) },
+    { title: 'Disabled', data: (data ?? []).filter((r) => !r.enabled) },
+  ].filter((s) => s.data.length > 0);
+
+  const header = (
+    <View style={styles.header}>
+      <Button label="Add reminder" icon="add" disabled={offline} onPress={add} />
+      {pushDenied ? (
+        <Banner message="Notifications are off on this phone" actionLabel="Open settings" onAction={() => void Linking.openSettings()} />
+      ) : null}
+      {zone ? <Text style={styles.meta}>Times shown in {zone}</Text> : null}
+      <ErrorBanner error={actionError} />
+      <ErrorBanner error={error ?? householdError} onRetry={retry} />
+    </View>
+  );
 
   return (
-    <View style={styles.container}>
-      <Pressable accessibilityRole="button" style={styles.addButton} onPress={() => router.push('/(app)/reminders/edit')}>
-        <Text style={styles.addButtonText}>New reminder</Text>
-      </Pressable>
-      <Text style={styles.zone}>Times shown in {timeZone}</Text>
-      {error ? <ErrorText style={styles.error}>{error}</ErrorText> : null}
-
-      <FlatList
-        data={reminders}
+    <View style={styles.screen}>
+      <OfflineBanner onRetry={retry} />
+      <SectionList
+        sections={sections}
         keyExtractor={(r) => r.id}
-        contentContainerStyle={{ gap: 10, paddingBottom: 32 }}
-        ListEmptyComponent={<Text style={styles.empty}>No reminders yet. Add one to restock items automatically.</Text>}
+        stickySectionHeadersEnabled={false}
+        contentContainerStyle={styles.content}
+        ListHeaderComponent={header}
+        ListEmptyComponent={
+          data ? (
+            <EmptyState
+              icon="alarm-outline"
+              title="No reminders yet."
+              help="Add one so you never run out."
+              actionLabel="Add reminder"
+              onAction={add}
+            />
+          ) : error || householdError ? undefined : (
+            <Skeleton />
+          )
+        }
+        renderSectionHeader={({ section }) => <Text style={styles.sectionHeader}>{section.title}</Text>}
         renderItem={({ item: r }) => (
-          <View style={[styles.card, !r.enabled && styles.cardOff]}>
-            <View style={styles.cardTop}>
-              <Pressable style={{ flex: 1 }} accessibilityRole="button" onPress={() => router.push({ pathname: '/(app)/reminders/edit', params: { id: r.id } })}>
-                <Text style={styles.name}>{r.product_name}</Text>
-                <Text style={styles.detail}>{describeSchedule(r)}</Text>
-                <Text style={styles.detail}>
-                  {r.enabled && r.next_run ? `Next: ${formatWhen(r.next_run, timeZone)}` : 'Off'}
-                </Text>
-              </Pressable>
-              <Switch
-                accessibilityLabel={`${r.product_name} reminder enabled`}
-                value={r.enabled}
-                onValueChange={(v) => void toggle(r, v)}
-                trackColor={{ true: colors.primary, false: colors.border }}
-              />
-            </View>
-            {r.enabled ? (
-              <View style={styles.actions}>
-                {SNOOZE_OPTIONS_MINUTES.map((m) => (
-                  <Pressable key={m} accessibilityRole="button" style={styles.action} onPress={() => void snooze(r, m)}>
-                    <Text style={styles.actionText}>Snooze {SNOOZE_LABELS[m] ?? `${m} min`}</Text>
-                  </Pressable>
-                ))}
-                <Pressable accessibilityRole="button" style={styles.action} onPress={() => void skip(r)}>
-                  <Text style={styles.actionText}>Skip once</Text>
-                </Pressable>
-              </View>
-            ) : null}
-            <Pressable accessibilityRole="button" style={styles.delete} onPress={() => void run(() => deleteReminder(r.id))}>
-              <Text style={styles.deleteText}>Delete reminder</Text>
-            </Pressable>
-          </View>
+          <ReminderCard
+            reminder={rowInZone(r, householdZone, timeZone, new Date())}
+            timeZone={timeZone}
+            disabled={offline || busy}
+            onOpen={() => router.push({ pathname: '/(app)/reminders/edit', params: { id: r.id } })}
+            onToggle={(enabled) => void toggle(r, enabled)}
+            onSnooze={(minutes) => void snooze(r, minutes)}
+            onSkip={() => void skip(r)}
+            onDelete={() => setDeleting(r)}
+          />
         )}
+      />
+      <ConfirmSheet
+        visible={deleting !== null}
+        title="Delete reminder?"
+        message={`Stop reminding about "${deleting?.product_name ?? ''}".`}
+        confirmLabel="Delete"
+        onConfirm={() => deleting && void run(() => deleteReminder(deleting.id))}
+        onClose={() => setDeleting(null)}
       />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, padding: 16, backgroundColor: colors.primaryLight },
-  centered: { flex: 1, justifyContent: 'center', alignItems: 'center' },
-  addButton: { minHeight: TOUCH_TARGET, justifyContent: 'center', alignItems: 'center', backgroundColor: colors.primary, borderRadius: 10 },
-  addButtonText: { color: colors.white, fontWeight: '700', fontSize: 16 },
-  zone: { color: colors.textMuted, fontSize: 13, marginVertical: 8 },
-  error: { marginBottom: 8 },
-  empty: { textAlign: 'center', color: colors.textMuted, marginTop: 24 },
-  card: { backgroundColor: colors.white, borderRadius: 12, padding: 12, gap: 8, borderWidth: 1, borderColor: colors.border },
-  cardOff: { opacity: 0.7 },
-  cardTop: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  name: { fontSize: 18, fontWeight: '600', color: colors.text },
-  detail: { fontSize: 14, color: colors.textMuted },
-  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  action: { minHeight: TOUCH_TARGET - 8, justifyContent: 'center', paddingHorizontal: 12, borderRadius: 20, backgroundColor: colors.primaryLight },
-  actionText: { color: colors.primary, fontWeight: '600', fontSize: 14 },
-  delete: { minHeight: 40, justifyContent: 'center' },
-  deleteText: { color: colors.danger, fontSize: 14 },
+  screen: { flex: 1, backgroundColor: colors.background },
+  content: { padding: SCREEN_PADDING, paddingBottom: spacing.xxl, gap: spacing.sm },
+  header: { gap: spacing.sm },
+  meta: { ...typography.caption, color: colors.textMuted },
+  sectionHeader: { ...typography.section, color: colors.text, marginTop: spacing.md },
 });
