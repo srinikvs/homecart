@@ -66,7 +66,7 @@ export function AuthScreen({ title, submitLabel, onSubmit, footer }: Props) {
       <OfflineBanner onRetry={() => setError(null)} />
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <View style={styles.brand}>
-          <Image accessibilityLabel="HomeCart logo" source={require('@/assets/icon.png')} style={styles.logo} />
+          <Image accessibilityLabel="RestockBuddy logo" source={require('@/assets/icon.png')} style={styles.logo} />
           <Text style={styles.title}>{title}</Text>
           <Text style={styles.tagline}>Shared lists for your household</Text>
         </View>
