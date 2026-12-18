@@ -6,7 +6,7 @@ export default function SignInScreen() {
 
   return (
     <AuthScreen
-      title="Sign in to HomeCart"
+      title="Sign in to RestockBuddy"
       submitLabel="Sign in"
       onSubmit={signIn}
       footer={

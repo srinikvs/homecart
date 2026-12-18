@@ -14,9 +14,9 @@ test('KAN-56: the list detail page renders no in-page heading for the list name'
   assert.equal((source.match(/\{listName\}/g) ?? []).length, 0);
 });
 
-test('KAN-47 kept: neutral placeholder while loading, never a generic HomeCart title', () => {
+test('KAN-47 kept: neutral placeholder while loading, never a generic RestockBuddy title', () => {
   assert.match(source, /headerTitle: listName \? undefined : \(\) => <TitleSkeleton \/>/);
   assert.match(source, /title: listName \?\? ''/);
-  assert.equal(getDocumentTitle(['(app)', 'lists', '[id]']), `${LOADING_LABEL} — HomeCart`);
-  assert.equal(getDocumentTitle(['(app)', 'lists', '[id]'], 'Groceries'), 'Groceries — HomeCart');
+  assert.equal(getDocumentTitle(['(app)', 'lists', '[id]']), `${LOADING_LABEL} — RestockBuddy`);
+  assert.equal(getDocumentTitle(['(app)', 'lists', '[id]'], 'Groceries'), 'Groceries — RestockBuddy');
 });
