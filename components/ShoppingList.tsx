@@ -1,3 +1,4 @@
+import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { SectionList, StyleSheet, Text, View } from 'react-native';
 
@@ -17,7 +18,7 @@ import { useHousehold } from '@/contexts/HouseholdContext';
 import { useNetwork } from '@/contexts/NetworkContext';
 import { useScreenData } from '@/hooks/useScreenData';
 import { useTableChanges } from '@/hooks/useTableChanges';
-import { EMPTY_FILTER, filterItems, groupByCategory, type ItemFilter, type StatusFilter } from '@/lib/categories';
+import { cartItems, EMPTY_FILTER, groupByCategory, type ItemFilter, type StatusFilter } from '@/lib/categories';
 import { formatWhen } from '@/lib/format';
 import { findPendingMatch, formatQuantity } from '@/lib/itemMerge';
 import { applyRealtimeChange, deleteOptimistic, removeById, upsertById, type RealtimeChange } from '@/lib/itemStore';
@@ -43,6 +44,9 @@ const STATUS_OPTIONS: readonly { value: StatusFilter; label: string }[] = [
   { value: 'purchased', label: 'Purchased' },
 ];
 
+/** The Cart opens on what is still to be bought; bought items are under "Purchased". */
+const CART_FILTER: ItemFilter = { ...EMPTY_FILTER, status: 'pending' };
+
 type Props = {
   /** Null while the household has no list yet; the first add creates it. */
   listId: string | null;
@@ -67,7 +71,7 @@ export function ShoppingList({ listId, heading, onListCreated }: Props) {
   const { data, error: loadError, loading, reload, setData } = useScreenData(fetcher, 'Could not load the list');
 
   const [names, setNames] = useState<Record<string, string>>({});
-  const [filter, setFilter] = useState<ItemFilter>(EMPTY_FILTER);
+  const [filter, setFilter] = useState<ItemFilter>(CART_FILTER);
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState<ListItem | null>(null);
   const [deleting, setDeleting] = useState<ListItem | null>(null);
@@ -75,6 +79,9 @@ export function ShoppingList({ listId, heading, onListCreated }: Props) {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  /** Struck off during this visit: still shown under "To buy", so a slip can be undone. */
+  const [struck, setStruck] = useState<ReadonlySet<string>>(new Set());
+  useFocusEffect(useCallback(() => () => setStruck(new Set()), []));
 
   const itemsRef = useRef<ListItem[]>([]);
   useEffect(() => {
@@ -123,6 +130,7 @@ export function ShoppingList({ listId, heading, onListCreated }: Props) {
       // Restoring into an identical pending item folds this row away server-side.
       setData((current) => upsertById(row.id === item.id ? current : removeById(current, item.id), row));
       if (row.checked) {
+        setStruck((ids) => new Set(ids).add(row.id));
         notifyItemEvent('item_purchased', row.id);
         if (canEdit && supportsExpiry(row) && asksForExpiry(categoryName(row.category_id))) setExpiryFor(row);
       }
@@ -167,8 +175,8 @@ export function ShoppingList({ listId, heading, onListCreated }: Props) {
   }
 
   const categoryName = (id: string | null) => categories.find((c) => c.id === id)?.name ?? 'Other';
-  const sections = groupByCategory(filterItems(items, filter), categories);
-  const filtering = Boolean(filter.text.trim()) || filter.status !== 'all' || Boolean(filter.categoryId);
+  const sections = groupByCategory(cartItems(items, filter, struck), categories);
+  const filtering = Boolean(filter.text.trim()) || filter.status !== CART_FILTER.status || Boolean(filter.categoryId);
 
   const header = (
     <View style={styles.header}>
@@ -201,7 +209,15 @@ export function ShoppingList({ listId, heading, onListCreated }: Props) {
       title="No items match"
       help="Try a different search or filter."
       actionLabel="Clear search"
-      onAction={() => setFilter(EMPTY_FILTER)}
+      onAction={() => setFilter(CART_FILTER)}
+    />
+  ) : items.length > 0 ? (
+    <EmptyState
+      icon="checkmark-done-outline"
+      title="Nothing left to buy"
+      help="Bought items are under Purchased."
+      actionLabel="Add item"
+      onAction={() => setAdding(true)}
     />
   ) : (
     <EmptyState
@@ -247,7 +263,11 @@ export function ShoppingList({ listId, heading, onListCreated }: Props) {
         <EditItemSheet
           item={editing}
           onClose={() => setEditing(null)}
-          onSaved={(row) => setData((current) => upsertById(current, row))}
+          onSaved={(row) => {
+            // A bought item saved from here comes back as a new one: drop the crossed-out row.
+            if (row.id !== editing.id) setStruck((ids) => new Set([...ids].filter((id) => id !== editing.id)));
+            if (row.list_id === listId) setData((current) => upsertById(current, row));
+          }}
           onFailed={() => void reload()}
         />
       ) : null}
