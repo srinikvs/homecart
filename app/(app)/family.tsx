@@ -1,8 +1,10 @@
+import { useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { InviteCard } from '@/components/InviteCard';
 import { NotificationSettings } from '@/components/NotificationSettings';
+import { TimeZonePicker } from '@/components/TimeZonePicker';
 import { Avatar } from '@/components/ui/Avatar';
 import { ErrorBanner, OfflineBanner } from '@/components/ui/Banner';
 import { Button } from '@/components/ui/Button';
@@ -24,13 +26,14 @@ import { isValidTimeZone } from '@/lib/reminders';
 import { can, type Capability } from '@/lib/roles';
 import { supabase } from '@/lib/supabase';
 import { CARD_GAP, colors, SCREEN_PADDING, spacing, TOUCH_TARGET, typography } from '@/lib/theme';
-import { normalizeTimeZone } from '@/lib/timeZone';
+import { householdZoneLabel, normalizeTimeZone } from '@/lib/timeZone';
 import type { HouseholdMember } from '@/lib/types';
 
 type Confirm = { kind: 'remove'; member: HouseholdMember; name: string } | { kind: 'delete' };
 
 /** Household, members, invites (admin), notifications and account. */
 export default function FamilyScreen() {
+  const router = useRouter();
   const { user, signOut } = useAuth();
   const { household, role, error: householdError, refresh, expectLeave } = useHousehold();
   const { offline, reportError } = useNetwork();
@@ -100,7 +103,7 @@ export default function FamilyScreen() {
     ownerOnly('editHouseholdSettings', async () => {
       const zone = (zoneDraft ?? '').trim();
       if (!householdId) return;
-      if (!isValidTimeZone(zone)) return setActionError('Unknown time zone (use e.g. America/Chicago)');
+      if (!isValidTimeZone(zone)) return setActionError('Unknown time zone');
       await updateHouseholdTimezone(householdId, zone);
       await refresh();
       setZoneDraft(null);
@@ -141,6 +144,12 @@ export default function FamilyScreen() {
         <ErrorBanner error={error ?? householdError} onRetry={retry} />
         {message ? <Text style={styles.message}>{message}</Text> : null}
 
+        {/* Members never see the invite code or link; the database also refuses them. */}
+        {household && can(role, 'viewInviteCode') ? (
+          <InviteCard householdId={household.id} householdName={household.name} canGenerate={can(role, 'generateInvite')} />
+        ) : null}
+        <Button label="History" icon="time-outline" variant="secondary" onPress={() => router.navigate('/(app)/history')} />
+
         {!household || !data ? (
           error || householdError ? null : (
             <Skeleton />
@@ -148,16 +157,11 @@ export default function FamilyScreen() {
         ) : (
           <>
             <Card title={household.name}>
-              <Text style={styles.meta}>Household time zone: {household.timezone}</Text>
+              <Text style={styles.meta}>Household time zone: {householdZoneLabel(household.timezone)}</Text>
               <Text style={styles.meta}>Reminders repeat on this clock. Times are shown in your own time zone.</Text>
               {can(role, 'editHouseholdSettings') ? (
                 <>
-                  <TextField
-                    label="Household time zone"
-                    autoCapitalize="none"
-                    value={zoneDraft ?? household.timezone}
-                    onChangeText={setZoneDraft}
-                  />
+                  <TimeZonePicker label="Household time zone" value={zoneDraft ?? household.timezone} onChange={setZoneDraft} />
                   <Button label="Save time zone" variant="secondary" busy={busy} disabled={offline || zoneDraft === null} onPress={saveZone} />
                 </>
               ) : null}
@@ -193,11 +197,6 @@ export default function FamilyScreen() {
                 })
               )}
             </Card>
-
-            {/* Members never see the invite code or link; the database also refuses them. */}
-            {can(role, 'viewInviteCode') ? (
-              <InviteCard householdId={household.id} householdName={household.name} canGenerate={can(role, 'generateInvite')} />
-            ) : null}
           </>
         )}
 

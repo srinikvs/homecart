@@ -41,7 +41,7 @@ test('the item name is the edit link', () => {
   assert.match(source, /accessibilityRole="link"\s*accessibilityLabel=\{`Edit \$\{item\.name\}`\}/);
   assert.match(source, /onPress=\{props\.onEdit\}/);
   assert.match(source, /nameLink: \{ color: colors\.primary, textDecorationLine: 'underline' \}/);
-  assert.match(source, /nameLinkPurchased: \{ textDecorationLine: 'underline line-through' \}/);
+  assert.match(source, /nameLinkPurchased: \{ textDecorationLine: 'underline line-through', color: colors\.purchasedText \}/);
   // Without edit rights the name is plain text.
   assert.match(source, /\{canEdit \? \(\s*<Pressable/);
   assert.match(read('components/ShoppingList.tsx'), /onEdit=\{\(\) => setEditing\(item\)\}/);

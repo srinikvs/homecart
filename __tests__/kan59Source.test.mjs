@@ -21,15 +21,17 @@ function files(dir) {
 }
 const uiFiles = ['app', 'components', 'contexts', 'hooks', 'lib'].flatMap(files);
 
-test('AC26 exactly five visible tabs, in order', () => {
+test('exactly four visible tabs, in order', () => {
   const layout = read('app/(app)/_layout.tsx');
   const screens = [...layout.matchAll(/<Tabs\.Screen\s+name="([^"]+)"\s+options=\{\{(.*?)\}\}/gs)];
-  const visible = screens.filter(([, , options]) => !options.includes('href: null'));
+  // History has a route but no tab: it opens from Account.
+  const visible = screens.filter(([, name, options]) => name !== 'history' && !options.includes('href: null'));
+  assert.doesNotMatch(screens.find(([, name]) => name === 'history')[2], /href: null/);
   assert.deepEqual(
     visible.map(([, , options]) => /title: '([^']+)'/.exec(options)[1]),
-    ['Home', 'Shopping', 'Reminders', 'History', 'Family & Settings'],
+    ['Home', 'Cart', 'Reminders', 'Account'],
   );
-  // A route file the layout does not mention would become a sixth tab.
+  // A route file the layout does not mention would become an extra tab.
   const routes = readdirSync(`${ROOT}/app/(app)`).filter((n) => n !== '_layout.tsx').map((n) => n.replace(/\.tsx$/, ''));
   assert.deepEqual(routes.sort(), screens.map(([, name]) => name).sort());
 });

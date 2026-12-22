@@ -288,7 +288,7 @@ test('Family & Settings has an editable, validated user time zone', () => {
 test('the migration only adds the profile time zone column', () => {
   const dir = new URL('../supabase/migrations/', import.meta.url);
   const name = '20251217130000_profile_timezone.sql';
-  assert.equal(readdirSync(dir).sort().at(-1), name);
+  assert.ok(readdirSync(dir).includes(name));
   const sql = readFileSync(new URL(name, dir), 'utf8').replace(/--.*$/gm, '');
   const statements = sql.split(';').map((s) => s.trim()).filter(Boolean);
   assert.ok(statements.length > 0);

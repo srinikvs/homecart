@@ -12,6 +12,27 @@ export function normalizeTimeZone(value: string | null | undefined): string | nu
   return canonical.toLowerCase() === zone.toLowerCase() ? canonical : zone;
 }
 
+/** The choices for the household time zone: the US zones and India. */
+export const HOUSEHOLD_ZONES: readonly { value: string; label: string }[] = [
+  { value: 'America/New_York', label: 'US Eastern (New York)' },
+  { value: 'America/Chicago', label: 'US Central (Chicago)' },
+  { value: 'America/Denver', label: 'US Mountain (Denver)' },
+  { value: 'America/Phoenix', label: 'US Arizona (Phoenix)' },
+  { value: 'America/Los_Angeles', label: 'US Pacific (Los Angeles)' },
+  { value: 'America/Anchorage', label: 'US Alaska (Anchorage)' },
+  { value: 'Pacific/Honolulu', label: 'US Hawaii (Honolulu)' },
+  { value: 'Asia/Kolkata', label: 'India (Kolkata)' },
+];
+
+/** Some devices still report India by its old name. */
+export const canonicalHouseholdZone = (zone: string) => (zone === 'Asia/Calcutta' ? 'Asia/Kolkata' : zone);
+
+/** A saved zone outside the list keeps its own name. */
+export function householdZoneLabel(zone: string): string {
+  const value = canonicalHouseholdZone(zone);
+  return HOUSEHOLD_ZONES.find((z) => z.value === value)?.label ?? zone;
+}
+
 type Candidates = { saved?: string | null; device?: string | null; household?: string | null };
 
 /** The zone reminder times are typed and shown in. */

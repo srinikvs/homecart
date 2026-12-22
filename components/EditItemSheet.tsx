@@ -12,6 +12,9 @@ import { TextField } from '@/components/ui/TextField';
 import { useHousehold } from '@/contexts/HouseholdContext';
 import { useNetwork } from '@/contexts/NetworkContext';
 import { useUserTimeZone } from '@/contexts/TimeZoneContext';
+import { isoToUsDate, maskDateInput, usDateError, usToIsoDate } from '@/lib/dates';
+import { supportsExpiry } from '@/lib/shelf';
+import { setExpiry } from '@/lib/shelfData';
 import { parseQuantity } from '@/lib/itemMerge';
 import { applyItemReminderPlan, itemReminderForm, planItemReminder, type ItemReminderForm } from '@/lib/itemReminder';
 import { messageOf, updateItem } from '@/lib/items';
@@ -49,6 +52,9 @@ export function EditItemSheet({ item, onClose, onSaved, onFailed }: Props) {
   const { timeZone, ready: zoneReady } = useUserTimeZone();
   const [name, setName] = useState(item.name);
   const [values, setValues] = useState({ quantity: String(item.quantity), unit: item.unit, categoryId: item.category_id });
+  // Only a bought item has an expiry date.
+  const hasExpiry = item.checked && supportsExpiry(item);
+  const [expiry, setExpiryText] = useState(item.expires_on ? isoToUsDate(item.expires_on) : '');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   /** The item as last stored, so a retry after a reminder failure passes the quantity check. */
@@ -85,6 +91,9 @@ export function EditItemSheet({ item, onClose, onSaved, onFailed }: Props) {
     const trimmed = name.trim();
     const quantity = parseQuantity(values.quantity);
     if (!trimmed || quantity === null) return setError(trimmed ? 'Enter a quantity greater than 0' : 'Enter a product name');
+    const expiryError = hasExpiry && expiry ? usDateError(expiry) : null;
+    if (expiryError) return setError(expiryError);
+    const expiresOn = expiry ? usToIsoDate(expiry) : null;
     if (offline) return setError(OFFLINE_MESSAGE);
     const unit = values.unit.trim();
     const details = { name: trimmed, quantity, unit, categoryId: values.categoryId };
@@ -105,12 +114,16 @@ export function EditItemSheet({ item, onClose, onSaved, onFailed }: Props) {
       const next = { ...item, name: trimmed, quantity, qty: String(quantity), unit, category_id: values.categoryId };
       setSaved(next);
       onSaved(next);
+      if (hasExpiry && expiresOn !== (item.expires_on ?? null)) {
+        await setExpiry(item.id, expiresOn);
+        onSaved({ ...next, expires_on: expiresOn });
+      }
       if (plan) await applyItemReminderPlan(plan.action, { saveReminder, patchReminder });
       onClose();
     } catch (e) {
       if (!itemSaved) onFailed();
       reportError(e);
-      const message = messageOf(e, itemSaved ? 'Could not save the reminder' : 'Could not save the item');
+      const message = messageOf(e, itemSaved ? 'Could not save the date or reminder' : 'Could not save the item');
       setError(itemSaved ? `The item was saved. ${message}` : message);
     } finally {
       setBusy(false);
@@ -121,6 +134,14 @@ export function EditItemSheet({ item, onClose, onSaved, onFailed }: Props) {
     <Sheet visible title="Edit item" onClose={onClose}>
       <TextField label="Product name" value={name} onChangeText={setName} />
       <QuantityFields categories={categories} values={values} onChange={(patch) => setValues((v) => ({ ...v, ...patch }))} />
+      {hasExpiry ? (
+        <TextField
+          label="Expires on (MM/DD/YYYY, optional)"
+          keyboardType="number-pad"
+          value={expiry}
+          onChangeText={(next) => setExpiryText((previous) => maskDateInput(next, previous))}
+        />
+      ) : null}
 
       {reminder ? (
         <>

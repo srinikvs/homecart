@@ -11,7 +11,7 @@ import {
 const categories = DEFAULT_CATEGORY_NAMES.map((name, i) => ({ id: `c${i + 1}`, name, sort_order: i + 1 }));
 const veg = 'c1';
 const dairy = 'c3';
-const other = 'c9';
+const other = 'c10';
 const item = (id, name, category_id, checked = false) => ({ id, name, category_id, checked });
 const items = [
   item('1', 'Carrots', veg),
@@ -21,7 +21,7 @@ const items = [
   item('5', 'Spinach', veg, true),
 ];
 
-test('AC7: the preloaded categories are exactly the nine defaults', () => {
+test('AC7: the preloaded categories are exactly the ten defaults', () => {
   assert.deepEqual(DEFAULT_CATEGORY_NAMES, [
     'Vegetables',
     'Fruits',
@@ -31,6 +31,7 @@ test('AC7: the preloaded categories are exactly the nine defaults', () => {
     'Paper Products',
     'Personal Care',
     'Cleaning',
+    'Indian Groceries',
     'Other',
   ]);
 });

@@ -13,12 +13,12 @@ const TITLES: Readonly<Record<string, string>> = {
   'auth-callback': 'Signing in',
   'update-password': 'Set a new password',
   '(app)/home': 'Home',
-  '(app)/lists': 'Shopping',
+  '(app)/lists': 'Cart',
   '(app)/reminders': 'Reminders',
   '(app)/reminders/edit': 'Reminder',
   '(app)/history': 'History',
-  '(app)/family': 'Family & Settings',
-  // Old URLs that redirect to Family & Settings.
+  '(app)/family': 'Account',
+  // Old URLs that redirect to Account.
   '(app)/household': 'Household',
   '(app)/settings': 'Settings',
   '+not-found': 'Page not found',
@@ -28,7 +28,7 @@ const TITLES: Readonly<Record<string, string>> = {
 const DYNAMIC_ROUTES: readonly string[] = ['(app)/lists/[id]'];
 
 /**
- * Browser tab title for the given expo-router segments, e.g. "Shopping — RestockBuddy".
+ * Browser tab title for the given expo-router segments, e.g. "Cart — RestockBuddy".
  * For dynamic routes pass the loaded name; until it is known a neutral placeholder is used.
  */
 export function getDocumentTitle(segments: readonly string[], dynamicLabel?: string | null): string {

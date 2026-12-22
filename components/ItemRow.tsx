@@ -2,6 +2,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { IconButton, Stepper } from '@/components/ui/Stepper';
+import { isoToUsDate } from '@/lib/dates';
 import { formatQuantity } from '@/lib/itemMerge';
 import { canStepDown } from '@/lib/shopping';
 import { colors, radius, spacing, TOUCH_TARGET, typography } from '@/lib/theme';
@@ -57,6 +58,7 @@ export function ItemRow(props: Props) {
           {category} · {formatQuantity(item.quantity, item.unit)}
         </Text>
         <Text style={styles.meta}>Added by {props.addedBy}</Text>
+        {purchased && item.expires_on ? <Text style={styles.meta}>Expires {isoToUsDate(item.expires_on)}</Text> : null}
         {purchased ? (
           <Text style={styles.meta}>
             Purchased by {props.purchasedBy}
@@ -105,7 +107,7 @@ const styles = StyleSheet.create({
   namePurchased: { textDecorationLine: 'line-through', color: colors.purchasedText },
   nameTarget: { minHeight: TOUCH_TARGET, justifyContent: 'center', alignSelf: 'flex-start' },
   nameLink: { color: colors.primary, textDecorationLine: 'underline' },
-  nameLinkPurchased: { textDecorationLine: 'underline line-through' },
+  nameLinkPurchased: { textDecorationLine: 'underline line-through', color: colors.purchasedText },
   nameDisabled: { opacity: 0.4 },
   meta: { ...typography.caption, color: colors.textMuted },
   actions: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', flexWrap: 'wrap', gap: spacing.xs },

@@ -93,7 +93,7 @@ with d as (delete from public.list_items where name_key = 'milk' and unit_key = 
 select case when count(*) = 1 then 'PASS' else 'FAIL' end as member_can_delete_item from d;
 
 -- AC7: categories are readable.
-select case when count(*) = 9 then 'PASS' else 'FAIL' end as nine_default_categories from public.categories;
+select case when count(*) = 10 then 'PASS' else 'FAIL' end as ten_default_categories from public.categories;
 
 -- AC12: a member can create a reminder for a list in their household.
 insert into public.reminders (household_id, list_id, product_name, frequency, day_of_week, next_run)

@@ -1,6 +1,6 @@
 export type Category = { id: string; name: string; sort_order: number };
 
-/** Preloaded defaults (seeded by the migration). Names are the stable identity. */
+/** Preloaded defaults (seeded by the migrations). Names are the stable identity. */
 export const DEFAULT_CATEGORY_NAMES: readonly string[] = [
   'Vegetables',
   'Fruits',
@@ -10,6 +10,7 @@ export const DEFAULT_CATEGORY_NAMES: readonly string[] = [
   'Paper Products',
   'Personal Care',
   'Cleaning',
+  'Indian Groceries',
   'Other',
 ];
 

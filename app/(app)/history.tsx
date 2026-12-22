@@ -91,7 +91,7 @@ export default function HistoryScreen() {
               icon="time-outline"
               title="No purchases yet"
               help="Items you mark as purchased appear here."
-              actionLabel="View Shopping List"
+              actionLabel="View Cart"
               onAction={() => router.push('/(app)/lists')}
             />
           ) : error || householdError ? undefined : (
