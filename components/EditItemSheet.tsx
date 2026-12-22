@@ -17,7 +17,7 @@ import { supportsExpiry } from '@/lib/shelf';
 import { setExpiry } from '@/lib/shelfData';
 import { parseQuantity } from '@/lib/itemMerge';
 import { applyItemReminderPlan, itemReminderForm, planItemReminder, type ItemReminderForm } from '@/lib/itemReminder';
-import { messageOf, updateItem } from '@/lib/items';
+import { addItem, messageOf, notifyItemEvent, updateItem } from '@/lib/items';
 import { OFFLINE_MESSAGE } from '@/lib/messages';
 import { fetchReminders, patchReminder, saveReminder } from '@/lib/reminderStore';
 import { colors, spacing, TOUCH_TARGET, typography } from '@/lib/theme';
@@ -59,6 +59,8 @@ export function EditItemSheet({ item, onClose, onSaved, onFailed }: Props) {
   const [busy, setBusy] = useState(false);
   /** The item as last stored, so a retry after a reminder failure passes the quantity check. */
   const [saved, setSaved] = useState(item);
+  /** Set once a bought item is back in the cart, so a retry cannot add it twice. */
+  const [readded, setReadded] = useState<ListItem | null>(null);
   const [reminder, setReminder] = useState<ReminderState | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
 
@@ -87,6 +89,15 @@ export function EditItemSheet({ item, onClose, onSaved, onFailed }: Props) {
   // read, the item can still be saved and the reminder is not touched.
   const loading = reminder === null && loadError === null;
 
+  const detailsChanged =
+    name.trim() !== item.name ||
+    parseQuantity(values.quantity) !== Number(item.quantity) ||
+    values.unit.trim() !== item.unit ||
+    values.categoryId !== item.category_id;
+  const expiryChanged = hasExpiry && (expiry ? usToIsoDate(expiry) : null) !== (item.expires_on ?? null);
+  // Changing only the expiry date of something at home is not a wish to buy it again.
+  const addsBack = item.checked && (detailsChanged || !expiryChanged);
+
   async function save() {
     const trimmed = name.trim();
     const quantity = parseQuantity(values.quantity);
@@ -109,14 +120,26 @@ export function EditItemSheet({ item, onClose, onSaved, onFailed }: Props) {
     setError(null);
     let itemSaved = false;
     try {
-      await updateItem(item.id, details, Number(saved.quantity));
-      itemSaved = true;
-      const next = { ...item, name: trimmed, quantity, qty: String(quantity), unit, category_id: values.categoryId };
-      setSaved(next);
-      onSaved(next);
-      if (hasExpiry && expiresOn !== (item.expires_on ?? null)) {
-        await setExpiry(item.id, expiresOn);
-        onSaved({ ...next, expires_on: expiresOn });
+      if (item.checked) {
+        // The bought record stays as it is for History; only its expiry date can change.
+        if (expiryChanged) {
+          await setExpiry(item.id, expiresOn);
+          onSaved({ ...item, expires_on: expiresOn });
+          itemSaved = true;
+        }
+        if (addsBack && !readded) {
+          const row = await addItem({ listId: item.list_id, ...details });
+          setReadded(row);
+          itemSaved = true;
+          notifyItemEvent('item_added', row.id);
+          onSaved(row);
+        }
+      } else {
+        await updateItem(item.id, details, Number(saved.quantity));
+        itemSaved = true;
+        const next = { ...item, name: trimmed, quantity, qty: String(quantity), unit, category_id: values.categoryId };
+        setSaved(next);
+        onSaved(next);
       }
       if (plan) await applyItemReminderPlan(plan.action, { saveReminder, patchReminder });
       onClose();
@@ -172,7 +195,8 @@ export function EditItemSheet({ item, onClose, onSaved, onFailed }: Props) {
       )}
 
       {error ? <ErrorText>{error}</ErrorText> : null}
-      <Button label="Save" busy={busy} disabled={offline || loading} onPress={() => void save()} />
+      {addsBack ? <Text style={styles.hint}>Saving puts this item back in the cart as a new one.</Text> : null}
+      <Button label={addsBack ? 'Save and add to cart' : 'Save'} busy={busy} disabled={offline || loading} onPress={() => void save()} />
     </Sheet>
   );
 }

@@ -69,3 +69,15 @@ export function groupByCategory<T extends Filterable>(
       data: [...data].sort((x, y) => Number(x.checked) - Number(y.checked)),
     }));
 }
+
+/** The Cart's rows: the filtered items, keeping ones struck off just now under "To buy". */
+export function cartItems<T extends Parameters<typeof filterItems>[0][number] & { id: string }>(
+  items: readonly T[],
+  filter: ItemFilter,
+  struck: ReadonlySet<string>,
+): T[] {
+  const shown = new Set(filterItems(items, filter).map((i) => i.id));
+  const justBought = filter.status === 'pending' ? filterItems(items, { ...filter, status: 'purchased' }) : [];
+  for (const item of justBought) if (struck.has(item.id)) shown.add(item.id);
+  return items.filter((i) => shown.has(i.id));
+}

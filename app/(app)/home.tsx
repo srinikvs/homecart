@@ -1,5 +1,5 @@
 import { useFocusEffect, useRouter } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState, type ComponentRef } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { AddProductSheet } from '@/components/AddProductSheet';
@@ -46,6 +46,8 @@ export default function HomeScreen() {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const canEdit = can(role, 'editItems');
+  const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
+  const expiringTop = useRef(0);
   const today = todayInZone(new Date(), timeZone);
 
   useFocusEffect(useCallback(() => () => setStruck([]), []));
@@ -135,7 +137,7 @@ export default function HomeScreen() {
   return (
     <View style={styles.screen}>
       <OfflineBanner onRetry={retry} />
-      <ScrollView contentContainerStyle={styles.content}>
+      <ScrollView ref={scroll} contentContainerStyle={styles.content}>
         <View>
           <Text style={styles.greeting}>{greetingFor(new Date(), timeZone)}</Text>
           <Text style={styles.meta}>{household?.name ?? ''}</Text>
@@ -152,6 +154,9 @@ export default function HomeScreen() {
             <View style={styles.stats}>
               <StatCard label="To buy" value={data.pending.count} onPress={openShopping} />
               <StatCard label="Reminders" value={enabledCount} onPress={() => router.push('/(app)/reminders')} />
+              {data.expiring ? (
+                <StatCard label="Expiring" value={data.expiring.length} onPress={() => scroll.current?.scrollTo({ y: expiringTop.current })} />
+              ) : null}
             </View>
 
             <Card title="Recently added by family">
@@ -180,35 +185,37 @@ export default function HomeScreen() {
             </Card>
 
             {data.expiring ? (
-              <Card title="Expiring soon">
-                {data.expiring.length === 0 ? (
-                  <Text style={styles.meta}>Nothing expires in the next {EXPIRY_WINDOW_DAYS} days.</Text>
-                ) : (
-                  data.expiring.map((item) => (
-                    <View key={item.id} style={styles.expiring}>
-                      <Pressable
-                        accessibilityRole="button"
-                        accessibilityLabel={`Edit ${item.name}`}
-                        disabled={!canEdit || offline}
-                        style={[styles.row, styles.grow]}
-                        onPress={() => setEditing(item)}
-                      >
-                        <Text style={styles.body}>{item.name}</Text>
-                        <Text style={styles.meta}>{expiryLabel(item.expires_on as string, today)}</Text>
-                      </Pressable>
-                      {canEdit ? (
-                        <Button
-                          label="Used up"
-                          variant="text"
-                          accessibilityLabel={`${item.name} is used up`}
-                          disabled={offline || busyId === item.id}
-                          onPress={() => void finishItem(item)}
-                        />
-                      ) : null}
-                    </View>
-                  ))
-                )}
-              </Card>
+              <View onLayout={(e) => (expiringTop.current = e.nativeEvent.layout.y)}>
+                <Card title="Expiring soon">
+                  {data.expiring.length === 0 ? (
+                    <Text style={styles.meta}>Nothing expires in the next {EXPIRY_WINDOW_DAYS} days.</Text>
+                  ) : (
+                    data.expiring.map((item) => (
+                      <View key={item.id} style={styles.expiring}>
+                        <Pressable
+                          accessibilityRole="button"
+                          accessibilityLabel={`Edit ${item.name}`}
+                          disabled={!canEdit || offline}
+                          style={[styles.row, styles.grow]}
+                          onPress={() => setEditing(item)}
+                        >
+                          <Text style={styles.body}>{item.name}</Text>
+                          <Text style={styles.meta}>{expiryLabel(item.expires_on as string, today)}</Text>
+                        </Pressable>
+                        {canEdit ? (
+                          <Button
+                            label="Used up"
+                            variant="text"
+                            accessibilityLabel={`${item.name} is used up`}
+                            disabled={offline || busyId === item.id}
+                            onPress={() => void finishItem(item)}
+                          />
+                        ) : null}
+                      </View>
+                    ))
+                  )}
+                </Card>
+              </View>
             ) : null}
           </>
         )}
@@ -245,7 +252,8 @@ export default function HomeScreen() {
           item={editing}
           onClose={() => setEditing(null)}
           onSaved={(row) => {
-            setStruck((rows) => rows.map((r) => (r.id === row.id ? row : r)));
+            // A bought item saved from here comes back as a new one: drop the crossed-out row.
+            setStruck((rows) => (row.id === editing.id ? rows.map((r) => (r.id === row.id ? row : r)) : rows.filter((r) => r.id !== editing.id)));
             void reload();
           }}
           onFailed={() => void reload()}
