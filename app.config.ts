@@ -25,7 +25,7 @@ export default ({ config, projectRoot }: ConfigContext): ExpoConfig => {
   const firebase = googleServicesFile(projectRoot ?? process.cwd());
   return {
     ...config,
-    name: 'HomeCart',
+    name: 'RestockBuddy',
     slug: 'homecart',
     version: '1.0.0',
     orientation: 'portrait',
@@ -46,6 +46,10 @@ export default ({ config, projectRoot }: ConfigContext): ExpoConfig => {
       supportsTablet: true,
       bundleIdentifier: 'com.srinikvs.homecart',
       usesAppleSignIn: true,
+      infoPlist: {
+        // The app only uses exempt encryption (HTTPS); declared so TestFlight skips the export prompt.
+        ITSAppUsesNonExemptEncryption: false,
+      },
     },
     android: {
       package: 'com.srinikvs.homecart',

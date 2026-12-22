@@ -43,7 +43,7 @@ export async function registerForPush(): Promise<PushRegistration> {
 
     if (Platform.OS === 'android') {
       await Notifications.setNotificationChannelAsync('default', {
-        name: 'HomeCart',
+        name: 'RestockBuddy',
         importance: Notifications.AndroidImportance.DEFAULT,
         lightColor: colors.primary,
       });
