@@ -34,7 +34,7 @@ test('KAN-47 follow-up: list detail title is the list name, never a generic labe
   assert.equal(getDocumentTitle(segments, '  Costco run '), `Costco run — ${APP_NAME}`);
 });
 
-test('KAN-47 follow-up: while the list name loads the title is a neutral placeholder, not bare HomeCart', () => {
+test('KAN-47 follow-up: while the list name loads the title is a neutral placeholder, not bare RestockBuddy', () => {
   const segments = ['(app)', 'lists', '[id]'];
   for (const pending of [undefined, null, '', '   ']) {
     const title = getDocumentTitle(segments, pending);

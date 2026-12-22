@@ -1,4 +1,4 @@
-# HomeCart
+# RestockBuddy
 
 KAN-43 MVP: a family-shared shopping list app for Android and iOS.
 

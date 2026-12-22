@@ -1,4 +1,4 @@
-export const APP_NAME = 'HomeCart';
+export const APP_NAME = 'RestockBuddy';
 
 /** Shown instead of a generic label while a dynamic title (e.g. a list name) loads. */
 export const LOADING_LABEL = 'Loading…';
@@ -28,7 +28,7 @@ const TITLES: Readonly<Record<string, string>> = {
 const DYNAMIC_ROUTES: readonly string[] = ['(app)/lists/[id]'];
 
 /**
- * Browser tab title for the given expo-router segments, e.g. "Cart — HomeCart".
+ * Browser tab title for the given expo-router segments, e.g. "Cart — RestockBuddy".
  * For dynamic routes pass the loaded name; until it is known a neutral placeholder is used.
  */
 export function getDocumentTitle(segments: readonly string[], dynamicLabel?: string | null): string {

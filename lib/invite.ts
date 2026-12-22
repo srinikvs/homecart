@@ -15,5 +15,5 @@ export function buildInviteLink(code: string, webOrigin: string | null): string 
 }
 
 export function inviteMessage(householdName: string, code: string, link: string): string {
-  return `Join ${householdName} on HomeCart with invite code ${code}\n${link}`;
+  return `Join ${householdName} on RestockBuddy with invite code ${code}\n${link}`;
 }
