@@ -1,11 +1,13 @@
-// The five main tabs, in order, and what pressing one does. Used by the top navigation bar.
+// The main tabs, in order, and what pressing one does. Used by the top and bottom bars.
 export const TABS = [
   { name: 'home', title: 'Home', icon: 'home-outline' },
-  { name: 'lists', title: 'Shopping', icon: 'cart-outline' },
+  { name: 'lists', title: 'Cart', icon: 'cart-outline' },
   { name: 'reminders', title: 'Reminders', icon: 'alarm-outline' },
-  { name: 'history', title: 'History', icon: 'time-outline' },
-  { name: 'family', title: 'Family & Settings', icon: 'people-outline' },
+  { name: 'family', title: 'Account', icon: 'people-outline' },
 ] as const;
+
+/** History opens from Account, so Account stays highlighted while it shows. */
+export const highlightedTab = (name: string) => (name === 'history' ? 'family' : name);
 
 export type TabsNavigation = { navigate: (name: string) => void };
 

@@ -1,8 +1,11 @@
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { AddProductSheet } from '@/components/AddProductSheet';
+import { EditItemSheet } from '@/components/EditItemSheet';
+import { ExpirySheet } from '@/components/ExpirySheet';
+import { HomeItemRow } from '@/components/HomeItemRow';
 import { ErrorBanner, OfflineBanner } from '@/components/ui/Banner';
 import { Button } from '@/components/ui/Button';
 import { Card, StatCard } from '@/components/ui/Card';
@@ -18,29 +21,44 @@ import { fetchPendingSummary } from '@/lib/data';
 import { formatWhen } from '@/lib/format';
 import { greetingFor, recentPending, splitUpcoming } from '@/lib/home';
 import { formatQuantity } from '@/lib/itemMerge';
-import { fetchProfileNames, personLabel } from '@/lib/items';
+import { fetchProfileNames, messageOf, notifyItemEvent, personLabel, setPurchased } from '@/lib/items';
 import { fetchReminders } from '@/lib/reminderStore';
+import { can } from '@/lib/roles';
+import { addDays, asksForExpiry, expiryLabel, EXPIRY_WINDOW_DAYS, supportsExpiry } from '@/lib/shelf';
+import { fetchExpiring, markUsedUp } from '@/lib/shelfData';
 import { colors, CARD_GAP, SCREEN_PADDING, spacing, TOUCH_TARGET, typography } from '@/lib/theme';
-import type { ReminderRow } from '@/lib/types';
+import { todayInZone } from '@/lib/reminderRows';
+import type { ListItem, ReminderRow } from '@/lib/types';
 
 const RECENT_LIMIT = 5;
 
 export default function HomeScreen() {
   const router = useRouter();
-  const { household, error: householdError, refresh } = useHousehold();
-  const { offline } = useNetwork();
+  const { household, role, categories, error: householdError, refresh } = useHousehold();
+  const { offline, reportError } = useNetwork();
   const householdId = household?.id ?? null;
   const { timeZone } = useUserTimeZone();
   const [adding, setAdding] = useState(false);
+  const [editing, setEditing] = useState<ListItem | null>(null);
+  const [expiryFor, setExpiryFor] = useState<ListItem | null>(null);
+  /** Struck off during this visit: kept on screen, crossed out, so it can be undone. */
+  const [struck, setStruck] = useState<ListItem[]>([]);
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const canEdit = can(role, 'editItems');
+  const today = todayInZone(new Date(), timeZone);
+
+  useFocusEffect(useCallback(() => () => setStruck([]), []));
 
   const fetcher = useCallback(async () => {
-    const [pending, reminders] = await Promise.all([
+    const [pending, reminders, expiring] = await Promise.all([
       fetchPendingSummary(householdId as string, RECENT_LIMIT),
       fetchReminders(householdId as string),
+      fetchExpiring(householdId as string, addDays(today, EXPIRY_WINDOW_DAYS)),
     ]);
     const names = await fetchProfileNames(pending.latest.map((i) => i.added_by).filter((v): v is string => Boolean(v)));
-    return { pending, reminders, names };
-  }, [householdId]);
+    return { pending, reminders, expiring, names };
+  }, [householdId, today]);
   const { data, error, reload } = useScreenData(householdId ? fetcher : null, 'Could not load your home screen');
 
   const changed = useCallback(() => void reload(), [reload]);
@@ -56,7 +74,44 @@ export default function HomeScreen() {
   const retry = () => void (householdId ? reload() : refresh());
   const upcoming = splitUpcoming(data?.reminders ?? []);
   const enabledCount = upcoming.weekly.length + upcoming.monthly.length + upcoming.custom.length;
-  const recent = recentPending(data?.pending.latest ?? [], RECENT_LIMIT);
+  const struckIds = new Set(struck.map((i) => i.id));
+  const recent = [...recentPending(data?.pending.latest ?? [], RECENT_LIMIT).filter((i) => !struckIds.has(i.id)), ...struck].sort(
+    (a, b) => b.created_at.localeCompare(a.created_at),
+  );
+  const categoryName = (id: string | null) => categories.find((c) => c.id === id)?.name ?? 'Other';
+
+  async function write(item: ListItem, fallback: string, action: () => Promise<void>) {
+    setActionError(null);
+    setBusyId(item.id);
+    try {
+      await action();
+    } catch (e) {
+      reportError(e);
+      setActionError(messageOf(e, fallback));
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  const toggle = (item: ListItem) =>
+    write(item, 'Could not update the item', async () => {
+      const row = await setPurchased(item.id, !item.checked);
+      if (row.checked) {
+        setStruck((rows) => [...rows.filter((r) => r.id !== row.id), row]);
+        notifyItemEvent('item_purchased', row.id);
+        if (canEdit && supportsExpiry(row) && asksForExpiry(categoryName(row.category_id))) setExpiryFor(row);
+        await reload();
+      } else {
+        await reload();
+        setStruck((rows) => rows.filter((r) => r.id !== item.id));
+      }
+    });
+
+  const finishItem = (item: ListItem) =>
+    write(item, 'Could not update the item', async () => {
+      await markUsedUp(item.id);
+      await reload();
+    });
 
   const openReminder = (id: string) => router.push({ pathname: '/(app)/reminders/edit', params: { id } }, { withAnchor: true });
   const openShopping = () => router.push('/(app)/lists');
@@ -86,6 +141,7 @@ export default function HomeScreen() {
           <Text style={styles.meta}>{household?.name ?? ''}</Text>
         </View>
         <ErrorBanner error={error ?? householdError} onRetry={retry} />
+        <ErrorBanner error={actionError} />
 
         {!data ? (
           error || householdError ? null : (
@@ -109,40 +165,93 @@ export default function HomeScreen() {
                 />
               ) : (
                 recent.map((item) => (
-                  <View key={item.id} style={styles.row}>
-                    <Text style={styles.body}>{item.name}</Text>
-                    <Text style={styles.meta}>
-                      {formatQuantity(item.quantity, item.unit)} · Added by {personLabel(item.added_by, data.names)}
-                    </Text>
-                  </View>
+                  <HomeItemRow
+                    key={item.id}
+                    name={item.name}
+                    detail={`${formatQuantity(item.quantity, item.unit)} · Added by ${personLabel(item.added_by, data.names)}`}
+                    purchased={item.checked}
+                    canEdit={canEdit}
+                    disabled={offline || busyId === item.id}
+                    onToggle={() => void toggle(item)}
+                    onEdit={() => setEditing(item)}
+                  />
                 ))
               )}
             </Card>
 
-            <Card title="Upcoming reminders">
-              {enabledCount === 0 ? (
-                <EmptyState
-                  icon="alarm-outline"
-                  title="No reminders yet"
-                  help="Set a schedule so you never run out."
-                  actionLabel="Add reminder"
-                  onAction={() => router.push('/(app)/reminders/edit', { withAnchor: true })}
-                />
-              ) : (
-                <>
-                  {reminderGroup('Weekly', upcoming.weekly)}
-                  {reminderGroup('Monthly', upcoming.monthly)}
-                  {reminderGroup('Custom', upcoming.custom)}
-                </>
-              )}
-            </Card>
+            {data.expiring ? (
+              <Card title="Expiring soon">
+                {data.expiring.length === 0 ? (
+                  <Text style={styles.meta}>Nothing expires in the next {EXPIRY_WINDOW_DAYS} days.</Text>
+                ) : (
+                  data.expiring.map((item) => (
+                    <View key={item.id} style={styles.expiring}>
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={`Edit ${item.name}`}
+                        disabled={!canEdit || offline}
+                        style={[styles.row, styles.grow]}
+                        onPress={() => setEditing(item)}
+                      >
+                        <Text style={styles.body}>{item.name}</Text>
+                        <Text style={styles.meta}>{expiryLabel(item.expires_on as string, today)}</Text>
+                      </Pressable>
+                      {canEdit ? (
+                        <Button
+                          label="Used up"
+                          variant="text"
+                          accessibilityLabel={`${item.name} is used up`}
+                          disabled={offline || busyId === item.id}
+                          onPress={() => void finishItem(item)}
+                        />
+                      ) : null}
+                    </View>
+                  ))
+                )}
+              </Card>
+            ) : null}
           </>
         )}
 
         <Button label="Quick Add Item" icon="add" disabled={offline} onPress={() => setAdding(true)} />
-        <Button label="View Shopping List" variant="secondary" onPress={openShopping} />
+        <Button label="View Cart" variant="secondary" onPress={openShopping} />
+        {can(role, 'viewInviteCode') ? (
+          <Button label="Invite family" variant="secondary" icon="person-add-outline" onPress={() => router.navigate('/(app)/family')} />
+        ) : null}
+
+        {data ? (
+          <Card title="Upcoming reminders">
+            {enabledCount === 0 ? (
+              <EmptyState
+                icon="alarm-outline"
+                title="No reminders yet"
+                help="Set a schedule so you never run out."
+                actionLabel="Add reminder"
+                onAction={() => router.push('/(app)/reminders/edit', { withAnchor: true })}
+              />
+            ) : (
+              <>
+                {reminderGroup('Weekly', upcoming.weekly)}
+                {reminderGroup('Monthly', upcoming.monthly)}
+                {reminderGroup('Custom', upcoming.custom)}
+              </>
+            )}
+          </Card>
+        ) : null}
       </ScrollView>
       <AddProductSheet visible={adding} listId={null} onClose={() => setAdding(false)} onAdded={() => void reload()} />
+      {editing ? (
+        <EditItemSheet
+          item={editing}
+          onClose={() => setEditing(null)}
+          onSaved={(row) => {
+            setStruck((rows) => rows.map((r) => (r.id === row.id ? row : r)));
+            void reload();
+          }}
+          onFailed={() => void reload()}
+        />
+      ) : null}
+      {expiryFor ? <ExpirySheet item={expiryFor} onClose={() => setExpiryFor(null)} onSaved={() => void reload()} /> : null}
     </View>
   );
 }
@@ -152,6 +261,8 @@ const styles = StyleSheet.create({
   content: { padding: SCREEN_PADDING, gap: CARD_GAP, paddingBottom: spacing.xxl },
   greeting: { ...typography.display, color: colors.text },
   stats: { flexDirection: 'row', gap: CARD_GAP },
+  expiring: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  grow: { flex: 1 },
   group: { gap: spacing.xs },
   groupTitle: { ...typography.caption, fontWeight: '600', color: colors.textMuted },
   row: { minHeight: TOUCH_TARGET, justifyContent: 'center' },

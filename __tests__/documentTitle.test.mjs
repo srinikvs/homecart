@@ -9,7 +9,7 @@ test('KAN-47: each known route gets a distinct title ending in the app name', ()
     [['(auth)', 'sign-up'], 'Create account'],
     [['(auth)', 'reset-password'], 'Reset password'],
     [['(app)', 'household'], 'Household'],
-    [['(app)', 'lists'], 'Shopping'],
+    [['(app)', 'lists'], 'Cart'],
     [['(app)', 'reminders'], 'Reminders'],
     [['(app)', 'history'], 'History'],
     [['(app)', 'settings'], 'Settings'],

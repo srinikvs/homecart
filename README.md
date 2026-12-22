@@ -118,6 +118,13 @@ CORS (KAN-55): both functions use `supabase/functions/_shared/cors.ts`. OPTIONS 
 
 Roles (KAN-53, owner decision 2026-12-14): members can create and edit lists and items. Only the admin (owner) can see or generate the invite code, remove members, change household settings and delete the household. This is enforced in RLS/RPC and mirrored in the UI by `lib/roles.ts`.
 
+### TestFlight feedback (build 1.0.0 (3))
+
+Migrations (apply to dev first through `homecart-migrate-dev`):
+
+1. `20261222120000_indian_groceries_category.sql` adds the "Indian Groceries" category.
+2. `20261222120100_item_expiry.sql` adds `list_items.expires_on` / `used_up_at`. Until it is applied, the app hides everything about expiry.
+
 Push delivery goes through the `PushProvider` interface (`supabase/functions/_shared/notifications.ts`): `ExpoPushProvider` for real sends and `FakePushProvider` for tests. Receiving pushes on a device needs an EAS development or preview build; Expo Go and web only exercise the plumbing.
 
 Shared pure logic (recurrence and time zones, reminder planning, merge matching, notification planning) lives in `supabase/functions/_shared/` and is re-exported from `lib/` so the app and the Edge Functions use identical code.

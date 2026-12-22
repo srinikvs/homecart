@@ -4,6 +4,7 @@ import { SectionList, StyleSheet, Text, View } from 'react-native';
 import { AddProductSheet } from '@/components/AddProductSheet';
 import { CategoryChips } from '@/components/CategoryChips';
 import { EditItemSheet } from '@/components/EditItemSheet';
+import { ExpirySheet } from '@/components/ExpirySheet';
 import { ItemRow } from '@/components/ItemRow';
 import { ErrorBanner, OfflineBanner } from '@/components/ui/Banner';
 import { Button } from '@/components/ui/Button';
@@ -30,6 +31,7 @@ import {
   updateItem,
 } from '@/lib/items';
 import { can } from '@/lib/roles';
+import { asksForExpiry, supportsExpiry } from '@/lib/shelf';
 import { purchasedCount, stepQuantity } from '@/lib/shopping';
 import { supabase } from '@/lib/supabase';
 import { colors, SCREEN_PADDING, spacing, typography } from '@/lib/theme';
@@ -69,6 +71,7 @@ export function ShoppingList({ listId, heading, onListCreated }: Props) {
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState<ListItem | null>(null);
   const [deleting, setDeleting] = useState<ListItem | null>(null);
+  const [expiryFor, setExpiryFor] = useState<ListItem | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -119,7 +122,10 @@ export function ShoppingList({ listId, heading, onListCreated }: Props) {
       const row = await setPurchased(item.id, !item.checked);
       // Restoring into an identical pending item folds this row away server-side.
       setData((current) => upsertById(row.id === item.id ? current : removeById(current, item.id), row));
-      if (row.checked) notifyItemEvent('item_purchased', row.id);
+      if (row.checked) {
+        notifyItemEvent('item_purchased', row.id);
+        if (canEdit && supportsExpiry(row) && asksForExpiry(categoryName(row.category_id))) setExpiryFor(row);
+      }
     });
 
   function step(item: ListItem, delta: 1 | -1) {
@@ -244,6 +250,9 @@ export function ShoppingList({ listId, heading, onListCreated }: Props) {
           onSaved={(row) => setData((current) => upsertById(current, row))}
           onFailed={() => void reload()}
         />
+      ) : null}
+      {expiryFor ? (
+        <ExpirySheet item={expiryFor} onClose={() => setExpiryFor(null)} onSaved={(row) => setData((current) => upsertById(current, row))} />
       ) : null}
       <ConfirmSheet
         visible={deleting !== null}

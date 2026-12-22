@@ -36,6 +36,9 @@ export type ListItem = {
   added_by: string | null;
   purchased_by: string | null;
   purchased_at: string | null;
+  /** Absent until the item expiry migration is applied. */
+  expires_on?: string | null;
+  used_up_at?: string | null;
   created_at: string;
   updated_at: string;
 };

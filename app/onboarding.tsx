@@ -89,7 +89,7 @@ export default function OnboardingScreen() {
         <EmptyState
           icon="notifications-outline"
           title="Allow notifications"
-          help="Hear about new items and reminders. You can change this later in Family & Settings."
+          help="Hear about new items and reminders. You can change this later in Account."
           actionLabel={busy === 'notify' ? 'Allowing...' : 'Allow notifications'}
           onAction={() => busy === null && void allowNotifications()}
         />

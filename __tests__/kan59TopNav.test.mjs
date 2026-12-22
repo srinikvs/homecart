@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import { selectTab, tabNavigators, TABS } from '../lib/tabs.ts';
+import { highlightedTab, selectTab, tabNavigators, TABS } from '../lib/tabs.ts';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const read = (path) => readFileSync(`${ROOT}/${path}`, 'utf8');
@@ -18,15 +18,14 @@ function fakeNavigation({ index = 0, stack = true } = {}) {
   return { calls, tabs, screen };
 }
 
-test('the top bar has the five tabs in order, with their icons', () => {
+test('the bars have the four tabs in order, with their icons', () => {
   assert.deepEqual(
     TABS.map((t) => [t.name, t.title, t.icon]),
     [
       ['home', 'Home', 'home-outline'],
-      ['lists', 'Shopping', 'cart-outline'],
+      ['lists', 'Cart', 'cart-outline'],
       ['reminders', 'Reminders', 'alarm-outline'],
-      ['history', 'History', 'time-outline'],
-      ['family', 'Family & Settings', 'people-outline'],
+      ['family', 'Account', 'people-outline'],
     ],
   );
   const layout = read('app/(app)/_layout.tsx');
@@ -108,7 +107,13 @@ test('UI-01 only the tab stacks mark their screens as stack screens', () => {
   assert.doesNotMatch(read('app/(app)/_layout.tsx'), /inStack/);
 });
 
-test('no bottom tab bar remains', () => {
+test('History keeps Account highlighted, and Account leads back from it', () => {
+  assert.equal(highlightedTab('history'), 'family');
+  assert.equal(highlightedTab('lists'), 'lists');
+});
+
+test('the navigator draws no tab bar; each screen draws one above and one below', () => {
+  assert.match(read('components/TopNav.tsx'), /\{bar\('top'\)\}[\s\S]*\{children\}[\s\S]*\{bar\('bottom'\)\}/);
   const layout = read('app/(app)/_layout.tsx');
   assert.match(layout, /tabBar=\{noTabBar\}/);
   assert.match(layout, /const noTabBar = \(\) => null;/);

@@ -15,7 +15,7 @@ export default function ListsLayout() {
         headerTitleStyle: { fontSize: typography.title.fontSize, fontWeight: typography.title.fontWeight, color: colors.text },
       }}
     >
-      <Stack.Screen name="index" options={{ title: 'Shopping' }} />
+      <Stack.Screen name="index" options={{ title: 'Cart' }} />
       {/* Title comes from the list itself (see [id].tsx); never a generic label. */}
       <Stack.Screen name="[id]" options={{ title: '' }} />
     </Stack>
